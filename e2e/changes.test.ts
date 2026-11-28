@@ -221,16 +221,21 @@ describe('change field updates', () => {
 		expect((await reread(change)).comments.length).toBe(current.comments.length);
 	});
 
-	// updateChangeStatus finishes by delegating to addComment, whose result it returns. Because the
-	// method is itself async the returned promise is flattened, so callers still receive a settled
-	// MutationResult. This pins that down so a future refactor can't quietly start returning an
-	// unresolved promise in place of the error.
-	it('updateChangeStatus returns an error value, not a Promise', async () => {
+	// updateChangeStatus finishes by delegating to addComment, whose result it returns. This pins
+	// down that callers receive a settled result, null on success and a real error on refusal, so
+	// a refactor can't quietly start returning an unresolved promise in place of the error.
+	it('updateChangeStatus returns a settled result, on success and on refusal', async () => {
 		const other = await makeChange(org.admin, 'Status return value');
 		const result = await org.admin.db.updateChangeStatus(other, 'backlog', org.admin.id);
-		expect(
-			result.error === null || typeof (result.error as { message?: string }).message === 'string'
-		).toBe(true);
+		expect(result.error).toBeNull();
+		expect(result).not.toBeInstanceOf(Promise);
+
+		// A member can't comment on a change they can't see, so the comment step refuses.
+		const hidden = await makeChange(org.admin, 'Hidden status', 'admin');
+		const refused = await org.outsider.db.updateChangeStatus(hidden, 'done', org.outsider.id);
+		expect(refused).not.toBeInstanceOf(Promise);
+		expect(refused.error?.message).toEqual(expect.any(String));
+		expect((await reread(hidden)).status).not.toBe('done');
 	});
 });
 

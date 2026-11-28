@@ -82,8 +82,11 @@ export function parseIds(values) {
 	/** @type {Record<string, string[]>} */
 	const byTable = {};
 	for (const value of values ?? []) {
-		const [table, id] = value.split(':');
-		if (!table || !id) {
+		const parts = value.split(':');
+		const [table, id] = parts;
+		// A second separator would otherwise be dropped silently, scoping the restore to whatever
+		// sat between the two.
+		if (parts.length !== 2 || !table || !id) {
 			throw new Error(`--id must look like table:uuid, got "${value}"`);
 		}
 		(byTable[table] ??= []).push(id);

@@ -131,8 +131,13 @@ describe('team queries', () => {
 
 		// .single() over an empty result is an error, not a null row.
 		const other = await createTestOrg('Team Query Elsewhere');
-		const { data: missing } = await Organization.queryTeam(other.admin.client, other.id, team.id);
+		const { data: missing, error: missingError } = await Organization.queryTeam(
+			other.admin.client,
+			other.id,
+			team.id
+		);
 		expect(missing).toBeNull();
+		expect(missingError).not.toBeNull();
 	});
 
 	it('queryTeamRoles returns only the roles on that team', async () => {

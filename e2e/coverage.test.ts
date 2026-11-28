@@ -40,8 +40,7 @@ const NON_DATABASE = new Set([
 	'getTeamRoles',
 	'getProcessHows',
 	'getHowParent',
-	'getHow',
-	'queryTeamRoles'
+	'getHow'
 ]);
 
 /** Every method declared on the Organization class. */
@@ -59,10 +58,16 @@ function declaredMethods(): string[] {
  * methods (createOrganization, addPersonByEmail) as part of building every test's fixture.
  */
 function suiteText(): string {
-	return readdirSync(here)
-		.filter((f) => (f.endsWith('.test.ts') || f === 'harness.ts') && f !== 'coverage.test.ts')
-		.map((f) => readFileSync(join(here, f), 'utf8'))
-		.join('\n');
+	return (
+		readdirSync(here)
+			.filter((f) => (f.endsWith('.test.ts') || f === 'harness.ts') && f !== 'coverage.test.ts')
+			.map((f) => readFileSync(join(here, f), 'utf8'))
+			.join('\n')
+			// A method named in a comment hasn't been exercised. Block comments first, then line
+			// comments, leaving `://` in a URL string alone.
+			.replace(/\/\*[\s\S]*?\*\//g, '')
+			.replace(/(^|[^:])\/\/.*$/gm, '$1')
+	);
 }
 
 describe('e2e coverage', () => {

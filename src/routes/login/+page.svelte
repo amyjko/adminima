@@ -74,7 +74,7 @@
 			invalid={(text) =>
 				text.length === 0 || validEmail(email) ? undefined : 'Not yet a valid email'}
 		/>
-		<Button tip="Email the login code" active={emailActive} action={sendCode} submit>
+		<Button tip="Send code to your email" active={emailActive} action={sendCode} submit>
 			Send code …
 		</Button>
 	</Form>
@@ -92,7 +92,7 @@
 			invalid={(text) =>
 				text.length === 0 || text.length === 6 ? undefined : 'Codes are 6 characters'}
 		/>
-		<Button tip="Send login code" active={codeActive} action={login} submit>Login …</Button>
+		<Button tip="Login with this code" active={codeActive} action={login} submit>Login …</Button>
 	</Form>
 {/if}
 

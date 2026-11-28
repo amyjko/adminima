@@ -12,7 +12,8 @@
 	div {
 		display: block;
 		background-color: var(--warning);
-		color: var(--background);
+		/* White on this orange is under 3:1; black is over 8:1. */
+		color: var(--foreground);
 		padding: var(--padding);
 		border-radius: var(--radius);
 	}

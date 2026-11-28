@@ -811,8 +811,11 @@ async function compose(
 			selectionEnd: index + 1
 		});
 	await cdp.send('Input.insertText', { text: commit });
-	// The read back waits a frame, since a trailing input event follows composition in Chrome.
-	await page.waitForTimeout(100);
+	// The read back waits a frame, since a trailing input event follows composition in Chrome. Wait
+	// for two, which is when it has run, rather than for a guess at how long that takes.
+	await page.evaluate(
+		() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+	);
 }
 
 test('composed text goes in where the caret is', async ({ page, context }) => {

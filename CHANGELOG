@@ -19,6 +19,8 @@ Dates should be in`YYYY-MM-DD` format and versions are in [semantic versioning](
 - Keyboard shortcuts for headings, lists and quotes now work on every keyboard layout.
 - Dragging text within the editor no longer deletes it.
 - Deleting a role also removes it from changes that mention it.
+- Notices are easier to read, with dark text on their orange background.
+- Screen readers can find the site header, and the login buttons are named by the words they show.
 
 ## v0.10.9 2026-11-14
 
