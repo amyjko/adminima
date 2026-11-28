@@ -45,6 +45,7 @@ test.each([
 	['a whitespace-only italic run mid-line', 'x_ _y'],
 	['an empty bullet between two others', '- one\n- \n- two'],
 	['an empty first bullet', '- \n- one'],
+	['an empty last bullet', '- one\n- '],
 	['a lone dash paragraph', 'before\n\n\\-\n\nafter'],
 	['a comparison', 'a < b'],
 	['a decimal at the start of a line', '1.5 apples'],
@@ -72,4 +73,26 @@ test('an empty bullet item, as the editor makes it, stays in its list', () => {
 	expect(parse(serialize(tree)).toString()).toBe(tree.toString());
 	const first = new Markup([new Bullets([[], [new Characters('', 'one')]])]);
 	expect(parse(serialize(first)).toString()).toBe(first.toString());
+});
+
+test('a link someone forgot to close is still a link, as it always was', () => {
+	const [paragraph] = parse('in the <Budget folder@https://example.com/folder. Next').blocks;
+	expect(paragraph.toString()).toBe(
+		'Paragraph[Text[in the ], Link[Budget folder@https://example.com/folder. Next]]'
+	);
+	// And saving closes it, so it stops depending on this.
+	expect(serialize(parse('see <Budget@https://example.com'))).toBe(
+		'see <Budget@https://example.com>'
+	);
+});
+
+test('a price below something is text', () => {
+	expect(parse('costs ~$80 (and <$40 elsewhere)').toString()).toBe(
+		'Markup[Paragraph[Text[costs ~$80 (and <$40 elsewhere)]]]'
+	);
+});
+
+test('a dash on its own between other blocks is a separator, not an empty list', () => {
+	const kinds = parse('"First quote"\n-\n"Second quote"').blocks.map((b) => b.constructor.name);
+	expect(kinds).toEqual(['Quote', 'Paragraph', 'Quote']);
 });

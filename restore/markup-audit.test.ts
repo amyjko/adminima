@@ -78,25 +78,33 @@ const Exposed = /[\\*_<@"]|^#|^\s*\d+\./m;
  * can't see these: old and new code each agree with themselves. They're what someone would notice
  * on screen the first time a document loads after the deploy.
  *
- *   An unclosed `<`, as in `a < b`, was a reference with no target; it's text now.
+ *   A `<` never closed and naming no target, as in `<$40`, was a reference eating the rest of the
+ *   line; it's text now. One that names a target, `<folder@https://…`, is still a link.
  *   A line opening with a decimal, `1.5 apples`, was a numbered list; it's a paragraph now.
- *   A line of just `-` or `•` was a paragraph; it's an empty list item now.
+ *   A bare `-` or `•` next to a list item was a paragraph splitting the list; it's an empty item.
+ *   A bare marker anywhere else, a separator, is still a paragraph.
  */
 export function readsDifferently(value: string): string[] {
 	const reasons = new Set<string>();
-	for (const raw of value.split('\n')) {
-		const line = raw.trim();
+	const lines = value
+		.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line !== '');
+	const item = (line: string | undefined) =>
+		line !== undefined && ['- ', '• ', '* '].some((prefix) => line.startsWith(prefix));
+	for (const [index, line] of lines.entries()) {
 		if (/^[0-9]+\.[0-9]/.test(line)) reasons.add('decimal opening a line');
-		if (line === '-' || line === '•') reasons.add('lone list marker');
-		// An unescaped `<` with no unescaped `>` after it on the line.
-		let open = false;
-		for (let index = 0; index < line.length; index++) {
-			const next = line.charAt(index);
-			if (next === '\\') index++;
-			else if (next === '<') open = true;
-			else if (next === '>') open = false;
+		if ((line === '-' || line === '•') && (item(lines[index - 1]) || item(lines[index + 1])))
+			reasons.add('bare marker in a list');
+		// An unescaped `<` with no unescaped `>` after it on the line, and no target either.
+		let open = -1;
+		for (let at = 0; at < line.length; at++) {
+			const next = line.charAt(at);
+			if (next === '\\') at++;
+			else if (next === '<' && open < 0) open = at;
+			else if (next === '>') open = -1;
 		}
-		if (open) reasons.add('unclosed <');
+		if (open >= 0 && !/[^\\]@./.test(line.slice(open))) reasons.add('unclosed < with no target');
 	}
 	return [...reasons];
 }
@@ -369,9 +377,11 @@ test.skipIf(!url)(
 );
 
 test('readsDifferently finds exactly the constructs whose meaning changed', () => {
-	expect(readsDifferently('a < b')).toEqual(['unclosed <']);
+	expect(readsDifferently('costs <$40 elsewhere')).toEqual(['unclosed < with no target']);
 	expect(readsDifferently('see <Amy@registrar> and a \\< b')).toEqual([]);
+	expect(readsDifferently('in the <folder@https://example.com')).toEqual([]);
 	expect(readsDifferently('1.5 apples\n\n1. a list')).toEqual(['decimal opening a line']);
-	expect(readsDifferently('before\n-\nafter')).toEqual(['lone list marker']);
+	expect(readsDifferently('- one\n-\n- two')).toEqual(['bare marker in a list']);
+	expect(readsDifferently('"quote"\n-\n"quote"')).toEqual([]);
 	expect(readsDifferently('- an item\n• another')).toEqual([]);
 });

@@ -30,12 +30,21 @@ const DomainRegex = /^[\w-]+(\.[\w-]+)+([/?#]|$)/;
 
 /**
  * Lines are trimmed before they're parsed, so an empty item, saved as `- `, arrives as a bare `-`.
- * Count that as an empty item too, or every empty item splits its list in two around a paragraph.
+ * That has to stay an empty item, or every empty item splits its list in two around a paragraph.
+ * But people also put a dash on a line of its own as a separator, so a bare marker is only an item
+ * when it's part of a list: when a real item comes before it or after it.
  */
 const EmptyBullets = new Set(BulletPrefixes.filter((b) => b !== '* ').map((b) => b.trim()));
 
 function isBullets(line: string): boolean {
-	return BulletPrefixes.some((b) => line.startsWith(b)) || EmptyBullets.has(line);
+	return BulletPrefixes.some((b) => line.startsWith(b));
+}
+
+/** Whether a list starts at this line: a real item, or bare markers leading up to one. */
+function startsBullets(lines: Line[], index: number): boolean {
+	let next = index;
+	while (next < lines.length && EmptyBullets.has(lines[next].text)) next++;
+	return next < lines.length && isBullets(lines[next].text);
 }
 
 /** Whether a link's target is a web address rather than a reference to a role or process. */
@@ -116,9 +125,12 @@ function parseBlocks(lines: Line[], spans?: Map<Part, [number, number]>): Block[
 			// No extra index++ here: the loop above already advanced past the last quoted line, and
 			// skipping again would swallow whatever block follows the quote.
 			remember(new Quote(segmentList), first, index - 1);
-		} else if (isBullets(line)) {
+		} else if (startsBullets(lines, index)) {
 			const items: Segment[][] = [];
-			while (index < lines.length && isBullets(lines[index].text)) {
+			while (
+				index < lines.length &&
+				(isBullets(lines[index].text) || EmptyBullets.has(lines[index].text))
+			) {
 				items.push(parseSegments(lines[index].text.slice(2)));
 				index++;
 			}
@@ -171,6 +183,13 @@ export function parseWithSpans(markup: string): {
 	return { markup: new Markup(parseBlocks(split(markup), spans)), spans };
 }
 
+/** Whether the `<` at this index starts a link or reference rather than being a literal `<`. */
+function opensLink(line: string, index: number): boolean {
+	if (findUnescaped(line, index + 1, '>') >= 0) return true;
+	const at = findUnescaped(line, index + 1, '@');
+	return at >= 0 && at + 1 < line.length;
+}
+
 export function parseSegments(line: string): Segment[] {
 	const segments: Segment[] = [];
 	// Accumulate characters that aren't part of anything else.
@@ -200,10 +219,13 @@ export function parseSegments(line: string): Segment[] {
 			segments.push(new Characters(next, unescape(line.substring(index + 1, stop))));
 			index = stop + 1;
 		}
-		// Is it a link or a reference? Only if it's closed: a `<` on its own, as in `a < b`, is text.
-		else if (next === '<' && findUnescaped(line, index + 1, '>') >= 0) {
+		// Is it a link or a reference? Only if it's closed, or names a target: a `<` on its own, as in
+		// `a < b` or `<$40`, is text. A link someone forgot to close, `<folder@https://…`, has always
+		// run to the end of the line, and still does; saving it adds the `>`.
+		else if (next === '<' && opensLink(line, index)) {
 			flush();
-			const stop = findUnescaped(line, index + 1, '>');
+			const end = findUnescaped(line, index + 1, '>');
+			const stop = end < 0 ? line.length : end;
 			const chunk = line.substring(index + 1, stop);
 			// Split on the first unescaped separator and keep everything after it as the target, so
 			// that a URL containing an @ — a mailto:, most of all — survives.

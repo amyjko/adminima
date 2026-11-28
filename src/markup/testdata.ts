@@ -12,9 +12,13 @@ import type Segment from './Segment';
 
 /**
  * A deterministic generator of markup trees, used to check that serializing and reparsing is
- * lossless. It generates only trees the parser itself can produce. One shape is deliberately out of
- * scope: a bold run opening a paragraph with whitespace, which reads as a bullet and so can't be
- * written exactly. Whitespace inside every other run, and empty list items, are generated.
+ * lossless. It generates only trees the parser itself can produce. Two shapes are deliberately out
+ * of scope, because each can't be told apart from something people really write:
+ *
+ *   A bold run opening a paragraph with whitespace reads as a bullet.
+ *   A bullet list of nothing but empty items is a bare `-`, which people use as a separator.
+ *
+ * Whitespace inside every other run, and empty items in lists with something in them, are generated.
  */
 export function random(seed: number): () => number {
 	let state = seed;
@@ -105,9 +109,12 @@ function segments(next: () => number, count: number, paragraph = false): Segment
 function lines(next: () => number): Segment[][] {
 	const count = 1 + Math.floor(next() * 3);
 	// Empty items are what pressing Enter on an empty line of a list makes.
-	return Array.from({ length: count }, () =>
+	const items = Array.from({ length: count }, () =>
 		next() < 0.1 ? [] : segments(next, 1 + Math.floor(next() * 3))
 	);
+	// The one shape that can't be written exactly; see the comment at the top.
+	if (items.every((item) => item.length === 0)) items[0] = segments(next, 1);
+	return items;
 }
 
 function block(next: () => number, kind: number): Block {
