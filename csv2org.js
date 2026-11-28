@@ -1,13 +1,16 @@
 import fs from 'fs';
+import path from 'path';
 import fastcsv from 'fast-csv';
 
-if (process.argv.length < 2) {
+// argv is [node, script, filename], so a missing filename leaves only two.
+if (process.argv.length < 3) {
 	console.error('Usage: node csv2org.js <filename>');
 	process.exit(1);
 }
 
 const filename = process.argv[2];
-const orgName = filename.split('-').at(-1).trim().split('.')[0];
+// Only the file's own name: a hyphen in a directory above it isn't part of the org's name.
+const orgName = path.basename(filename).split('-').at(-1).trim().split('.')[0];
 
 const stream = fs.createReadStream(process.argv[2]);
 

@@ -140,7 +140,7 @@ export default function getProcessDuplicates(
 			...new Set(
 				process.title
 					.toLowerCase()
-					.split(/\W+/)
+					.split(/[^\p{L}\p{N}]+/u)
 					.filter((w) => w.length > 3 && !StopWords.includes(w))
 					.toSorted()
 			)
@@ -160,8 +160,10 @@ export default function getProcessDuplicates(
 			) {
 				// See if we already have this combination of processes
 				const existing = duplicates.find((d) => d.words.join(',') === common.join(','));
-				if (existing) existing.processes.add(processWords[b].process);
-				else
+				if (existing) {
+					existing.processes.add(processWords[a].process);
+					existing.processes.add(processWords[b].process);
+				} else
 					duplicates.push({
 						words: common,
 						processes: new Set([processWords[a].process, processWords[b].process])

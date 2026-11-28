@@ -40,7 +40,13 @@ function referenceFor(href: string, origin: string | undefined): Reference | und
 		}
 	}
 	const match = RoleOrProcess.exec(path);
-	return match ? new Reference('', decodeURIComponent(match[2])) : undefined;
+	if (match === null) return undefined;
+	try {
+		return new Reference('', decodeURIComponent(match[2]));
+	} catch {
+		// A malformed escape (`/role/100%`) isn't one of our links, but it's still a link.
+		return undefined;
+	}
 }
 
 function inlineFrom(
@@ -190,10 +196,17 @@ function blocksFrom(element: Element, into: Block[], origin: string | undefined)
 	if (line.length > 0) into.push(new Paragraph(line));
 }
 
-/** What was on the clipboard as HTML, reduced to what the grammar can say. */
-export function markupFromHTML(html: string, document: Document, origin?: string): Markup {
-	const container = document.createElement('div');
-	container.innerHTML = html;
+/**
+ * What was on the clipboard as HTML, reduced to what the grammar can say.
+ *
+ * The HTML is parsed into a document of its own, never the page's. An element made by the page's
+ * document starts loading as soon as it exists, attached or not, so `<img src=x onerror=…>` on the
+ * clipboard ran its handler in the page the moment it was parsed. A document made this way has no
+ * window, so nothing in it loads or runs.
+ */
+export function markupFromHTML(html: string, origin?: string): Markup {
+	const inert = new DOMParser().parseFromString(html, 'text/html');
+	const container = inert.body;
 	const blocks: Block[] = [];
 	if (hasBlocks(container))
 		for (const child of Array.from(container.children)) blocksFrom(child, blocks, origin);

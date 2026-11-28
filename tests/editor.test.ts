@@ -1031,3 +1031,115 @@ test('bolding leaves the words selected, facing the way they were chosen', async
 	await page.keyboard.type('!');
 	expect(await source(page)).toBe('_hello!_ world');
 });
+
+test('pasted HTML runs nothing in the page', async ({ page }) => {
+	await open(page, 'hello');
+	await caret(page, '#editor p', 5);
+	await page.evaluate(() => {
+		const data = new DataTransfer();
+		data.setData('text/html', '<p>safe<img src="x" onerror="window.pwned = true"></p>');
+		data.setData('text/plain', 'safe');
+		document
+			.getElementById('editor')!
+			.dispatchEvent(
+				new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+			);
+	});
+	// Give a broken image every chance to fail and fire its handler.
+	await page.waitForLoadState('networkidle');
+	expect(
+		await page.evaluate(() => (window as never as Record<string, unknown>).pwned)
+	).toBeUndefined();
+	expect(await source(page)).toBe('hellosafe');
+});
+
+test('pasting over a selection spanning paragraphs replaces all of it', async ({ page }) => {
+	await open(page, 'first line\n\nsecond line');
+	await selectAcross(
+		page,
+		{ selector: '#editor p:nth-child(1)', offset: 6 },
+		{ selector: '#editor p:nth-child(2)', offset: 7 }
+	);
+	await page.evaluate(() => {
+		const data = new DataTransfer();
+		data.setData('text/plain', 'X');
+		document
+			.getElementById('editor')!
+			.dispatchEvent(
+				new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+			);
+	});
+	expect(await source(page)).toBe('first Xline');
+});
+
+test('after a delete across blocks, commands act on the block the caret is in', async ({
+	page
+}) => {
+	// The browser does this delete itself, leaving the blocks after it with ids one too high
+	// unless the editor renumbers them.
+	await open(page, 'aa\n\nbb\n\ncc\n\ndd');
+	await selectAcross(
+		page,
+		{ selector: '#editor p:nth-child(1)', offset: 1 },
+		{ selector: '#editor p:nth-child(2)', offset: 1 }
+	);
+	await page.keyboard.press('Backspace');
+	expect(await source(page)).toBe('ab\n\ncc\n\ndd');
+	await caret(page, '#editor p:nth-child(2)', 1);
+	await page.keyboard.press('Enter');
+	expect(await source(page)).toBe('ab\n\nc\n\nc\n\ndd');
+});
+
+test('the list shortcuts work with the symbol Shift really types', async ({ page }) => {
+	// On a US layout, Shift+8 arrives as `*` with the code Digit8, not as `8`.
+	await open(page, 'word');
+	await caret(page, '#editor p', 2);
+	await page.evaluate(() => {
+		document.getElementById('editor')!.dispatchEvent(
+			new KeyboardEvent('keydown', {
+				key: '*',
+				code: 'Digit8',
+				ctrlKey: true,
+				shiftKey: true,
+				bubbles: true,
+				cancelable: true
+			})
+		);
+	});
+	expect(await source(page)).toBe('- word');
+});
+
+test('the heading shortcut works with the character Option really types on a Mac', async ({
+	page
+}) => {
+	await open(page, 'word');
+	await caret(page, '#editor p', 2);
+	await page.evaluate(() => {
+		document.getElementById('editor')!.dispatchEvent(
+			new KeyboardEvent('keydown', {
+				key: '¡',
+				code: 'Digit1',
+				metaKey: true,
+				altKey: true,
+				bubbles: true,
+				cancelable: true
+			})
+		);
+	});
+	expect(await source(page)).toBe('# word');
+});
+
+test('dragging text within the editor does not delete it', async ({ page }) => {
+	await open(page, 'keep this');
+	const prevented = await page.evaluate(() => {
+		const event = new InputEvent('beforeinput', {
+			inputType: 'deleteByDrag',
+			bubbles: true,
+			cancelable: true
+		});
+		document.getElementById('editor')!.dispatchEvent(event);
+		return event.defaultPrevented;
+	});
+	expect(prevented).toBe(true);
+	expect(await source(page)).toBe('keep this');
+});

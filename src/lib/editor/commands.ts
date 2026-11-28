@@ -290,3 +290,36 @@ export function insert(markup: Markup, at: Position, to: number, segments: Segme
 		position: { ...at, offset: start + lineLength(segments) }
 	};
 }
+
+/** Whether two positions are on the same line, so a plain offset can describe the range. */
+function sameLine(start: Position, end: Position): boolean {
+	return start.block === end.block && start.line === end.line;
+}
+
+/**
+ * Replace everything from `start` to `end` with segments. `insert` only knows ranges within one
+ * line, and handing it a range across lines applied the end's offset to the start's line, so
+ * pasting over two selected lines replaced a few characters of the first and kept the second.
+ */
+export function replaceRange(
+	markup: Markup,
+	start: Position,
+	end: Position,
+	segments: Segment[]
+): Edit {
+	if (sameLine(start, end)) return insert(markup, start, end.offset, segments);
+	const emptied = deleteRange(markup, start, end);
+	return insert(emptied.markup, emptied.position, emptied.position.offset, segments);
+}
+
+/** Replace everything from `start` to `end` with pasted markup, which may hold several blocks. */
+export function replaceRangeWithMarkup(
+	markup: Markup,
+	start: Position,
+	end: Position,
+	pasted: Markup
+): Edit {
+	if (sameLine(start, end)) return insertMarkup(markup, start, end.offset, pasted);
+	const emptied = deleteRange(markup, start, end);
+	return insertMarkup(emptied.markup, emptied.position, emptied.position.offset, pasted);
+}

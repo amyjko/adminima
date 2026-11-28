@@ -332,9 +332,38 @@ describe('role access control', () => {
 
 	it('a non-admin member cannot delete a role', async () => {
 		const role = await newRole('Protected');
-		await org.member.db.deleteRole(org.id, role.id);
-		// RLS filters the delete rather than erroring, so assert the row survived.
+		const { error } = await org.member.db.deleteRole(org.id, role.id);
+		expect(error).not.toBeNull();
 		expect(await readRow('roles', role.id)).not.toBeNull();
+	});
+
+	it('a member who can edit steps cannot strip a role from them by trying to delete it', async () => {
+		// Members may edit steps of a process nobody is accountable for, so removing the role from
+		// those steps would succeed for them even though deleting the role itself would not.
+		const role = await newRole('Still responsible');
+		const { data: processid } = await org.admin.db.addProcess(org.id, 'Unowned', 'org');
+		const { data: hows } = await Organization.queryProcessHows(admin, processid!);
+		expectOk(await org.admin.db.addHowRCI(hows![0], role.id, 'responsible'), 'addHowRCI');
+
+		await org.member.db.deleteRole(org.id, role.id);
+
+		expect(await readRow('roles', role.id)).not.toBeNull();
+		expect((await readRow('hows', hows![0].id))?.responsible).toContain(role.id);
+	});
+
+	it('deleting a role also takes it off the changes that name it', async () => {
+		const role = await newRole('Named in a change');
+		const { data: change } = await org.admin.db.createChange(
+			org.admin.id,
+			org.id,
+			'Mentions a role',
+			'',
+			'org',
+			[],
+			[role.id]
+		);
+		expectOk(await org.admin.db.deleteRole(org.id, role.id), 'deleteRole');
+		expect((await readRow('suggestions', change!.id))?.roles).toEqual([]);
 	});
 
 	it('a non-admin member cannot rename a role', async () => {

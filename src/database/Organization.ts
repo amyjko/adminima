@@ -423,7 +423,7 @@ class Organization {
 		return await this.addComment(org.id, 'Updated organization description', 'orgs', org.id);
 	}
 
-	/** Update an organization's description. Rely on Realtime to refresh. */
+	/** Add a vanity path to an organization, making it the one links use. */
 	async addOrgPath(org: OrganizationRow, path: string): Promise<MutationResult> {
 		const { error } = await this.supabase
 			.from('orgs')
@@ -447,9 +447,7 @@ class Organization {
 		const { error } = await this.supabase.from('orgs').update({ name }).eq('id', org.id);
 		if (error) return ok(error);
 
-		await this.addComment(org.id, `Updated organization name to ${name}`, 'orgs', org.id);
-
-		return ok();
+		return await this.addComment(org.id, `Updated organization name to ${name}`, 'orgs', org.id);
 	}
 
 	async updateOrgVisibility(
@@ -808,37 +806,13 @@ class Organization {
 		return ok();
 	}
 
+	/**
+	 * Delete a role, along with every step and change that names it. One call, so that a refusal
+	 * leaves everything as it was rather than half done.
+	 */
 	async deleteRole(orgid: OrganizationID, id: RoleID): Promise<MutationResult> {
-		// Remove role from any hows that reference them in responsible, consulted, or informed lists.
-
-		const { data, error: howError } = await this.supabase.from('hows').select().eq('orgid', orgid);
-		if (howError) return ok(howError);
-
-		for (const how of data) {
-			if (how.responsible.includes(id)) {
-				const { error: updateError } = await this.supabase
-					.from('hows')
-					.update({ responsible: how.responsible.filter((r: string) => r !== id) })
-					.eq('id', how.id);
-				if (updateError) return ok(updateError);
-			}
-			if (how.consulted.includes(id)) {
-				const { error: updateError } = await this.supabase
-					.from('hows')
-					.update({ consulted: how.consulted.filter((r: string) => r !== id) })
-					.eq('id', how.id);
-				if (updateError) return ok(updateError);
-			}
-			if (how.informed.includes(id)) {
-				const { error: updateError } = await this.supabase
-					.from('hows')
-					.update({ informed: how.informed.filter((r: string) => r !== id) })
-					.eq('id', how.id);
-				if (updateError) return ok(updateError);
-			}
-		}
-
-		const { error } = await this.supabase.from('roles').delete().eq('id', id);
+		const { error } = await this.supabase.rpc('delete_role', { _roleid: id });
+		if (!error) this.notify(orgid);
 		return ok(error);
 	}
 
@@ -876,7 +850,7 @@ class Organization {
 		return { data: error ? null : data, error };
 	}
 
-	/** Update an organization's description. Rely on Realtime to refresh. */
+	/** Update a team's description. Rely on Realtime to refresh. */
 	async updateTeamDescription(team: TeamRow, text: string, who: PersonID): Promise<MutationResult> {
 		const { error } = await this.supabase
 			.from('teams')
@@ -902,9 +876,9 @@ class Organization {
 		return comment;
 	}
 
-	async deleteTeam(id: TeamID): Promise<MutationResult> {
-		const { error } = await this.supabase.from('teams').delete().eq('id', id);
-		if (!error) this.notify(id);
+	async deleteTeam(team: TeamRow): Promise<MutationResult> {
+		const { error } = await this.supabase.from('teams').delete().eq('id', team.id);
+		if (!error) this.notify(team.orgid);
 		return ok(error);
 	}
 
@@ -1049,7 +1023,7 @@ class Organization {
 			.from('processes')
 			.update({ short: Array.from(new Set([short, ...process.short].filter((s) => s !== ''))) })
 			.eq('id', process.id);
-		this.notify(process.orgid);
+		if (!error) this.notify(process.orgid);
 		return ok(error);
 	}
 
@@ -1078,7 +1052,7 @@ class Organization {
 			.update({ repeat: [...(process.repeat ? process.repeat : []), period] })
 			.eq('id', process.id);
 
-		this.notify(process.orgid);
+		if (!error) this.notify(process.orgid);
 
 		return ok(error);
 	}
@@ -1089,7 +1063,7 @@ class Organization {
 		index: number
 	): Promise<MutationResult> {
 		const repeat = process.repeat;
-		if (process.repeat === null || repeat.length <= index) return ok();
+		if (index < 0 || repeat.length <= index) return ok();
 		const { error } = await this.supabase
 			.from('processes')
 			.update({
@@ -1097,20 +1071,20 @@ class Organization {
 			})
 			.eq('id', process.id);
 
-		this.notify(process.orgid);
+		if (!error) this.notify(process.orgid);
 
 		return ok(error);
 	}
 
 	async removeProcessPeriod(process: ProcessRow, index: number): Promise<MutationResult> {
 		const repeat = process.repeat;
-		if (process.repeat === null || repeat.length <= index || index < 0) return ok();
+		if (index < 0 || repeat.length <= index) return ok();
 		const { error } = await this.supabase
 			.from('processes')
 			.update({ repeat: repeat.filter((_, i) => i !== index) })
 			.eq('id', process.id);
 
-		this.notify(process.orgid);
+		if (!error) this.notify(process.orgid);
 
 		return ok(error);
 	}
@@ -1163,7 +1137,7 @@ class Organization {
 			.select()
 			.single();
 
-		this.notify(process.orgid);
+		if (!error) this.notify(process.orgid);
 		return { data: error ? null : data, error };
 	}
 
@@ -1173,13 +1147,13 @@ class Organization {
 
 	async updateHowText(how: HowRow, text: Markup): Promise<MutationResult> {
 		const { error } = await this.supabase.from('hows').update({ what: text }).eq('id', how.id);
-		this.notify(how.orgid);
+		if (!error) this.notify(how.orgid);
 		return ok(error);
 	}
 
 	async updateHowVisibility(how: HowRow, vis: Visibility): Promise<MutationResult> {
 		const { error } = await this.supabase.from('hows').update({ visibility: vis }).eq('id', how.id);
-		this.notify(how.orgid);
+		if (!error) this.notify(how.orgid);
 		return ok(error);
 	}
 
@@ -1188,7 +1162,7 @@ class Organization {
 			.from('hows')
 			.update({ done: completion })
 			.eq('id', how.id);
-		this.notify(how.orgid);
+		if (!error) this.notify(how.orgid);
 		return ok(error);
 	}
 
@@ -1220,7 +1194,7 @@ class Organization {
 						: { informed: [...how.informed, role] }
 			)
 			.eq('id', how.id);
-		this.notify(how.orgid);
+		if (!error) this.notify(how.orgid);
 		return ok(error);
 	}
 
@@ -1239,7 +1213,7 @@ class Organization {
 						: { informed: how.informed.filter((i) => i !== role) }
 			)
 			.eq('id', how.id);
-		this.notify(how.orgid);
+		if (!error) this.notify(how.orgid);
 		return ok(error);
 	}
 
@@ -1476,8 +1450,8 @@ class Organization {
 	}
 
 	async deleteComment(
-		process: ChangeRow | ProcessRow | RoleRow | OrganizationRow,
-		table: 'processes' | 'suggestions' | 'roles' | 'orgs',
+		process: ChangeRow | ProcessRow | RoleRow | TeamRow | OrganizationRow,
+		table: 'processes' | 'suggestions' | 'roles' | 'teams' | 'orgs',
 		comment: CommentID
 	): Promise<MutationResult> {
 		// Unlinking and deleting go together in delete_comment: done separately under the caller's own

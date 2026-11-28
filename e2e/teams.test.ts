@@ -95,7 +95,7 @@ describe('team CRUD', () => {
 		);
 		expect((await readRow('roles', role!.id))?.team).toBe(team.id);
 
-		expectOk(await org.admin.db.deleteTeam(team.id), 'deleteTeam');
+		expectOk(await org.admin.db.deleteTeam(team), 'deleteTeam');
 
 		expect(await readRow('teams', team.id)).toBeNull();
 		// roles.team is `on delete set null`, so the role survives with no team.
@@ -168,7 +168,7 @@ describe('team access control', () => {
 
 	it('a non-admin member cannot delete a team', async () => {
 		const team = await newTeam('Protected Team');
-		await org.member.db.deleteTeam(team.id);
+		await org.member.db.deleteTeam(team);
 		// RLS filters the delete rather than erroring, so assert the row survived.
 		expect(await readRow('teams', team.id)).not.toBeNull();
 	});

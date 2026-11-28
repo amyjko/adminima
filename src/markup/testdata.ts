@@ -12,9 +12,9 @@ import type Segment from './Segment';
 
 /**
  * A deterministic generator of markup trees, used to check that serializing and reparsing is
- * lossless. It generates only trees the parser itself can produce: the serializer normalizes a few
- * degenerate shapes (whitespace just inside a bold run, an empty list item), and those are
- * deliberately out of scope rather than round trip failures.
+ * lossless. It generates only trees the parser itself can produce. One shape is deliberately out of
+ * scope: a bold run opening a paragraph with whitespace, which reads as a bullet and so can't be
+ * written exactly. Whitespace inside every other run, and empty list items, are generated.
  */
 export function random(seed: number): () => number {
 	let state = seed;
@@ -51,8 +51,18 @@ const Fragments = [
 	'日本語のテキスト',
 	'مرحبا بالعالم',
 	'multiple   spaces',
-	'mailto:someone@example.com'
+	'mailto:someone@example.com',
+	'a < b',
+	'1.5 apples',
+	'-',
+	'•'
 ];
+
+/**
+ * Whitespace at the edges of a run, which only formatted runs can carry: a plain run opening a
+ * line has its leading whitespace trimmed with the line.
+ */
+const Padded = [' ', '   ', ' leading', 'trailing ', ' both '];
 
 const URLs = ['https://example.com', 'http://a.b/c?d=1&e=2', '/org/1/role/2', 'mailto:a@b.com'];
 const Targets = ['registrar', 'Chief of Staff', 'onboarding', 'a-role', 'process 7'];
@@ -61,7 +71,7 @@ function pick<T>(next: () => number, items: T[]): T {
 	return items[Math.floor(next() * items.length)];
 }
 
-function segments(next: () => number, count: number): Segment[] {
+function segments(next: () => number, count: number, paragraph = false): Segment[] {
 	const result: Segment[] = [];
 	// Two plain runs in a row would merge when reparsed, so never emit them back to back.
 	let plain = false;
@@ -71,7 +81,10 @@ function segments(next: () => number, count: number): Segment[] {
 			result.push(new Characters('', pick(next, Fragments)));
 			plain = true;
 		} else if (kind < 0.65) {
-			result.push(new Characters(next() < 0.5 ? '*' : '_', pick(next, Fragments)));
+			const format = next() < 0.5 ? '*' : '_';
+			// The one shape that can't be written exactly; see the comment at the top.
+			const padded = next() < 0.3 && !(paragraph && index === 0 && format === '*');
+			result.push(new Characters(format, pick(next, padded ? Padded : Fragments)));
 			plain = false;
 		} else if (kind < 0.8) {
 			result.push(new Link(pick(next, Fragments), pick(next, URLs)));
@@ -91,11 +104,14 @@ function segments(next: () => number, count: number): Segment[] {
 
 function lines(next: () => number): Segment[][] {
 	const count = 1 + Math.floor(next() * 3);
-	return Array.from({ length: count }, () => segments(next, 1 + Math.floor(next() * 3)));
+	// Empty items are what pressing Enter on an empty line of a list makes.
+	return Array.from({ length: count }, () =>
+		next() < 0.1 ? [] : segments(next, 1 + Math.floor(next() * 3))
+	);
 }
 
 function block(next: () => number, kind: number): Block {
-	if (kind === 0) return new Paragraph(segments(next, 1 + Math.floor(next() * 4)));
+	if (kind === 0) return new Paragraph(segments(next, 1 + Math.floor(next() * 4), true));
 	if (kind === 1)
 		return new Heading(next() < 0.5 ? 1 : 2, segments(next, 1 + Math.floor(next() * 2)));
 	if (kind === 2) return new Bullets(lines(next));

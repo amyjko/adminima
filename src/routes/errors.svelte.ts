@@ -67,6 +67,14 @@ export async function mutate<T>(
 		return result;
 	}
 
-	if (options?.refresh !== false) await refresh();
+	if (options?.refresh !== false) {
+		try {
+			await refresh();
+		} catch {
+			// The write landed; only reloading failed. Saying the mutation failed would invite a
+			// retry that does it twice, so say what actually happened instead.
+			addError('Saved, but the page couldn’t reload. Refresh to see the latest.');
+		}
+	}
 	return result;
 }

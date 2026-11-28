@@ -213,6 +213,15 @@ describe('process periods', () => {
 		expect((await reread(process)).repeat).toEqual([weekly]);
 	});
 
+	it('updateProcessPeriod is a no-op for a negative index', async () => {
+		const process = await newProcess('Negative Index');
+		expectOk(await org.admin.db.addProcessPeriod(process, weekly), 'add weekly');
+
+		const before = await reread(process);
+		expect((await org.admin.db.updateProcessPeriod(before, annual, -1)).error).toBeNull();
+		expect((await reread(process)).repeat).toEqual([weekly]);
+	});
+
 	it('removeProcessPeriod removes only the period at the index', async () => {
 		const process = await newProcess('Removal');
 		expectOk(await org.admin.db.addProcessPeriod(process, weekly), 'add weekly');

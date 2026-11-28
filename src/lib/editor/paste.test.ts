@@ -4,7 +4,7 @@ import { markupFromHTML, markupFromText } from './paste';
 import { serialize } from '../../markup/serializer';
 
 function paste(html: string, origin?: string): string {
-	return serialize(markupFromHTML(html, document, origin));
+	return serialize(markupFromHTML(html, origin));
 }
 
 test.each([
@@ -100,4 +100,8 @@ test('content copied out of the editor keeps its references and links', () => {
 			'<p><span data-pill="link" data-target="https://example.com" contenteditable="false">docs</span></p>'
 		)
 	).toBe('<docs@https://example.com>');
+});
+
+test('a link with a malformed escape still pastes, as a link', () => {
+	expect(() => markupFromHTML('<a href="/org/x/role/100%">Role</a>')).not.toThrow();
 });

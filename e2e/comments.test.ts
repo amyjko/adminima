@@ -45,7 +45,7 @@ async function makeProcess(title: string): Promise<ProcessRow> {
 
 /** The comment ids currently stored on a parent row, read with the service role. */
 async function commentsOn(
-	table: 'suggestions' | 'roles' | 'processes' | 'orgs',
+	table: 'suggestions' | 'roles' | 'processes' | 'teams' | 'orgs',
 	id: string
 ): Promise<string[]> {
 	const { data } = await admin.from(table).select('comments').eq('id', id).single();
@@ -361,6 +361,31 @@ describe('deleteComment', () => {
 
 		expect(await commentsOn('roles', role.id)).toEqual([]);
 		expect(await readRow('comments', ids[0])).toBeNull();
+	});
+
+	it('removes a comment from a team', async () => {
+		const { data: team } = await org.admin.db.createTeam(org.id, 'Team with comment');
+		expectOk(await org.admin.db.addComment(org.id, 'Team note', 'teams', team!.id), 'addComment');
+		const ids = await commentsOn('teams', team!.id);
+		expect(ids).toHaveLength(1);
+
+		const current = (await readRow('teams', team!.id))!;
+		expectOk(await org.admin.db.deleteComment(current, 'teams', ids[0]), 'deleteComment');
+
+		expect(await commentsOn('teams', team!.id)).toEqual([]);
+		expect(await readRow('comments', ids[0])).toBeNull();
+	});
+
+	it('removes a comment from the organization', async () => {
+		expectOk(await org.admin.db.addComment(org.id, 'Org note', 'orgs', org.id), 'addComment');
+		const ids = await commentsOn('orgs', org.id);
+		const newest = ids[ids.length - 1];
+
+		const current = (await readRow('orgs', org.id))!;
+		expectOk(await org.admin.db.deleteComment(current, 'orgs', newest), 'deleteComment');
+
+		expect(await commentsOn('orgs', org.id)).not.toContain(newest);
+		expect(await readRow('comments', newest)).toBeNull();
 	});
 
 	it('removes a comment from a process', async () => {

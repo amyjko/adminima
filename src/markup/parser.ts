@@ -22,13 +22,20 @@ export const Escapable = new Set(['\\', '*', '_', '<', '>', '@', '#', '"', '-', 
 const EmailRegex =
 	/^[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*/;
 
-const NumberedRegex = /^[0-9]+\./;
+/** A number and a period, but not a decimal: `1.5 apples` is a sentence, not a list. */
+export const NumberedRegex = /^[0-9]+\.(?![0-9])/;
 
 /** A bare domain, so that `<home@adminima.app>` stays a link rather than becoming a reference. */
 const DomainRegex = /^[\w-]+(\.[\w-]+)+([/?#]|$)/;
 
+/**
+ * Lines are trimmed before they're parsed, so an empty item, saved as `- `, arrives as a bare `-`.
+ * Count that as an empty item too, or every empty item splits its list in two around a paragraph.
+ */
+const EmptyBullets = new Set(BulletPrefixes.filter((b) => b !== '* ').map((b) => b.trim()));
+
 function isBullets(line: string): boolean {
-	return BulletPrefixes.some((b) => line.startsWith(b));
+	return BulletPrefixes.some((b) => line.startsWith(b)) || EmptyBullets.has(line);
 }
 
 /** Whether a link's target is a web address rather than a reference to a role or process. */
@@ -193,11 +200,10 @@ export function parseSegments(line: string): Segment[] {
 			segments.push(new Characters(next, unescape(line.substring(index + 1, stop))));
 			index = stop + 1;
 		}
-		// Is it a link or a reference?
-		else if (next === '<') {
+		// Is it a link or a reference? Only if it's closed: a `<` on its own, as in `a < b`, is text.
+		else if (next === '<' && findUnescaped(line, index + 1, '>') >= 0) {
 			flush();
-			const end = findUnescaped(line, index + 1, '>');
-			const stop = end < 0 ? line.length : end;
+			const stop = findUnescaped(line, index + 1, '>');
 			const chunk = line.substring(index + 1, stop);
 			// Split on the first unescaped separator and keep everything after it as the target, so
 			// that a URL containing an @ — a mailto:, most of all — survives.
