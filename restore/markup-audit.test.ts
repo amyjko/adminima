@@ -1,7 +1,7 @@
 import { test, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
-import { parse, parseWithSpans } from '../src/markup/parser';
+import { BulletPrefixes, parse, parseWithSpans } from '../src/markup/parser';
 import { serialize, serializeBlock } from '../src/markup/serializer';
 import Markup from '../src/markup/Markup';
 import Paragraph from '../src/markup/Paragraph';
@@ -91,7 +91,7 @@ export function readsDifferently(value: string): string[] {
 		.map((line) => line.trim())
 		.filter((line) => line !== '');
 	const item = (line: string | undefined) =>
-		line !== undefined && ['- ', '• ', '* '].some((prefix) => line.startsWith(prefix));
+		line !== undefined && BulletPrefixes.some((prefix) => line.startsWith(prefix));
 	for (const [index, line] of lines.entries()) {
 		if (/^[0-9]+\.[0-9]/.test(line)) reasons.add('decimal opening a line');
 		if ((line === '-' || line === '•') && (item(lines[index - 1]) || item(lines[index + 1])))

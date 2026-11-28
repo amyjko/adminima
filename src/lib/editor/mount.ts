@@ -9,9 +9,10 @@
  * It lives under src/ only because that is what the dev server serves. Nothing imports it, so it
  * is never part of a build.
  */
-import { mount, type ComponentProps } from 'svelte';
+import { createRawSnippet, mount, type ComponentProps } from 'svelte';
 import MarkupToolbar from '../MarkupToolbar.svelte';
 import MarkupEditor from '../MarkupEditor.svelte';
+import Button from '../Button.svelte';
 
 type ToolbarProps = ComponentProps<typeof MarkupToolbar>;
 type EditorProps = ComponentProps<typeof MarkupEditor>;
@@ -22,4 +23,14 @@ export function mountToolbar(target: HTMLElement, props: ToolbarProps) {
 
 export function mountEditor(target: HTMLElement, props: EditorProps) {
 	return mount(MarkupEditor, { target, props });
+}
+
+type ButtonProps = Omit<ComponentProps<typeof Button>, 'children'>;
+
+/** A Button showing exactly this text, which is what decides how it's named. */
+export function mountButton(target: HTMLElement, props: ButtonProps, text: string) {
+	const children = createRawSnippet(() => ({
+		render: () => `<span>${text.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</span>`
+	}));
+	return mount(Button, { target, props: { ...props, children } });
 }

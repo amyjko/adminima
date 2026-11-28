@@ -57,16 +57,20 @@ function declaredMethods(): string[] {
  * Everything the e2e suite references, as one blob. Includes the harness, which exercises some
  * methods (createOrganization, addPersonByEmail) as part of building every test's fixture.
  */
+/**
+ * Source with its comments removed, since a method named in a comment hasn't been exercised. Block
+ * comments first, then line comments, leaving the `//` of a URL in a string alone.
+ */
+export function withoutComments(source: string): string {
+	return source.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:])\/\/.*$/gm, '$1');
+}
+
 function suiteText(): string {
-	return (
+	return withoutComments(
 		readdirSync(here)
 			.filter((f) => (f.endsWith('.test.ts') || f === 'harness.ts') && f !== 'coverage.test.ts')
 			.map((f) => readFileSync(join(here, f), 'utf8'))
 			.join('\n')
-			// A method named in a comment hasn't been exercised. Block comments first, then line
-			// comments, leaving `://` in a URL string alone.
-			.replace(/\/\*[\s\S]*?\*\//g, '')
-			.replace(/(^|[^:])\/\/.*$/gm, '$1')
 	);
 }
 
@@ -85,5 +89,21 @@ describe('e2e coverage', () => {
 		const declared = new Set(declaredMethods());
 		const stale = [...NON_DATABASE].filter((name) => !declared.has(name));
 		expect(stale, `Exemptions for methods that are gone: ${stale.join(', ')}`).toEqual([]);
+	});
+});
+
+describe('withoutComments', () => {
+	it('drops names that appear only in comments', () => {
+		const source = '// db.lineOnly(\n/* db.block(\n db.across( */\ndb.called(); // db.trailing(';
+		const kept = withoutComments(source);
+		expect(kept).toContain('db.called(');
+		for (const name of ['lineOnly', 'block', 'across', 'trailing'])
+			expect(kept).not.toContain(name);
+	});
+
+	it('keeps code with a URL in it', () => {
+		expect(withoutComments("await db.fetch('http://example.com');")).toBe(
+			"await db.fetch('http://example.com');"
+		);
 	});
 });

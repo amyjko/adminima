@@ -102,10 +102,7 @@ export async function createTestOrg(name = 'E2E Org'): Promise<TestOrg> {
 	]);
 
 	// create_org requires an unused invite; only the service role can create one.
-	const invite = uuid();
-	const { error: inviteError } = await admin.from('invites').insert({ id: invite, used: false });
-	if (inviteError) throw new Error(`invite insert failed: ${inviteError.message}`);
-	createdInvites.push(invite);
+	const invite = await createInvite();
 
 	const { data: orgid, error: createError } = await adminPerson.db.createOrganization(
 		name,
@@ -177,6 +174,23 @@ export async function readRow<T extends keyof Database['public']['Tables']>(
 ): Promise<Database['public']['Tables'][T]['Row'] | null> {
 	const { data } = await admin.from(table).select('*').eq('id', id).maybeSingle();
 	return data as Database['public']['Tables'][T]['Row'] | null;
+}
+
+/**
+ * Insert a row as the service role, bypassing RLS, and return its id. For setting up preconditions
+ * only; the operation under test goes through the caller's own client.
+ */
+export async function insertRow<T extends keyof Database['public']['Tables']>(
+	table: T,
+	row: Database['public']['Tables'][T]['Insert']
+): Promise<string> {
+	const { data, error } = await admin
+		.from(table)
+		.insert(row as never)
+		.select('id')
+		.single();
+	if (error) throw new Error(`insert into ${table} failed: ${error.message}`);
+	return (data as { id: string }).id;
 }
 
 /** Remove everything created during the run. Orgs cascade to their child rows. */

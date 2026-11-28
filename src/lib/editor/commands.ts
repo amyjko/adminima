@@ -291,25 +291,32 @@ export function insert(markup: Markup, at: Position, to: number, segments: Segme
 	};
 }
 
-/** Whether two positions are on the same line, so a plain offset can describe the range. */
-function sameLine(start: Position, end: Position): boolean {
-	return start.block === end.block && start.line === end.line;
+/**
+ * Turn a range into one `insert` and `insertMarkup` can take: a position and an offset on its line.
+ * Those only know ranges within one line, and handing them a range across lines applied the end's
+ * offset to the start's line, so pasting over two selected lines replaced a few characters of the
+ * first and kept the second. A range across lines is deleted first, leaving a caret.
+ */
+function onOneLine(
+	markup: Markup,
+	start: Position,
+	end: Position
+): { markup: Markup; at: Position; to: number } {
+	if (start.block === end.block && start.line === end.line)
+		return { markup, at: start, to: end.offset };
+	const emptied = deleteRange(markup, start, end);
+	return { markup: emptied.markup, at: emptied.position, to: emptied.position.offset };
 }
 
-/**
- * Replace everything from `start` to `end` with segments. `insert` only knows ranges within one
- * line, and handing it a range across lines applied the end's offset to the start's line, so
- * pasting over two selected lines replaced a few characters of the first and kept the second.
- */
+/** Replace everything from `start` to `end` with segments. */
 export function replaceRange(
 	markup: Markup,
 	start: Position,
 	end: Position,
 	segments: Segment[]
 ): Edit {
-	if (sameLine(start, end)) return insert(markup, start, end.offset, segments);
-	const emptied = deleteRange(markup, start, end);
-	return insert(emptied.markup, emptied.position, emptied.position.offset, segments);
+	const range = onOneLine(markup, start, end);
+	return insert(range.markup, range.at, range.to, segments);
 }
 
 /** Replace everything from `start` to `end` with pasted markup, which may hold several blocks. */
@@ -319,7 +326,6 @@ export function replaceRangeWithMarkup(
 	end: Position,
 	pasted: Markup
 ): Edit {
-	if (sameLine(start, end)) return insertMarkup(markup, start, end.offset, pasted);
-	const emptied = deleteRange(markup, start, end);
-	return insertMarkup(emptied.markup, emptied.position, emptied.position.offset, pasted);
+	const range = onOneLine(markup, start, end);
+	return insertMarkup(range.markup, range.at, range.to, pasted);
 }

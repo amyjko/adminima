@@ -8,6 +8,7 @@ import {
 	createPerson,
 	createTestOrg,
 	expectNoError,
+	insertRow,
 	joinOrg,
 	readRow,
 	trackOrg,
@@ -29,19 +30,6 @@ let roleA: string;
 let roleB: string;
 let roleC: string;
 
-async function insert<T extends 'roles' | 'processes' | 'hows' | 'suggestions'>(
-	table: T,
-	row: Record<string, unknown>
-): Promise<string> {
-	const { data, error } = await admin
-		.from(table)
-		.insert(row as never)
-		.select('id')
-		.single();
-	expectNoError(error, `insert ${table}`);
-	return (data as { id: string }).id;
-}
-
 async function assign(roleid: string, profileid: string) {
 	expectNoError(
 		(await admin.from('assignments').insert({ orgid: org.id, roleid, profileid })).error,
@@ -54,9 +42,9 @@ beforeAll(async () => {
 	bystander = await createPerson('bystander');
 	bystander.profileid = await joinOrg(org, bystander, 'Bystander');
 
-	roleA = await insert('roles', { orgid: org.id, title: 'A' });
-	roleB = await insert('roles', { orgid: org.id, title: 'B' });
-	roleC = await insert('roles', { orgid: org.id, title: 'C' });
+	roleA = await insertRow('roles', { orgid: org.id, title: 'A' });
+	roleB = await insertRow('roles', { orgid: org.id, title: 'B' });
+	roleC = await insertRow('roles', { orgid: org.id, title: 'C' });
 	// The member holds two roles, which is the case scalar subqueries used to break on.
 	await assign(roleA, org.member.profileid);
 	await assign(roleC, org.member.profileid);
@@ -76,14 +64,14 @@ describe.each(['hows', 'suggestions'] as const)('%s visibility levels', (table) 
 	let roleBOnly: string;
 
 	beforeAll(async () => {
-		const processid = await insert('processes', { orgid: org.id, title: `For ${table}` });
+		const processid = await insertRow('processes', { orgid: org.id, title: `For ${table}` });
 		const base =
 			table === 'hows'
 				? { orgid: org.id, processid, what: 'x' }
 				: { orgid: org.id, who: org.admin.id, what: 'x' };
-		adminOnly = await insert(table, { ...base, visibility: 'admin' });
-		roleCOnly = await insert(table, { ...base, visibility: 'roles', authorized: [roleC] });
-		roleBOnly = await insert(table, { ...base, visibility: 'roles', authorized: [roleB] });
+		adminOnly = await insertRow(table, { ...base, visibility: 'admin' });
+		roleCOnly = await insertRow(table, { ...base, visibility: 'roles', authorized: [roleC] });
+		roleBOnly = await insertRow(table, { ...base, visibility: 'roles', authorized: [roleB] });
 	});
 
 	it('admin-only rows are visible to admins and hidden from members', async () => {
@@ -111,12 +99,12 @@ describe.each(['hows', 'suggestions'] as const)('%s visibility levels', (table) 
 describe('who may edit a process and its steps', () => {
 	/** Make a process with one step, and return both ids. */
 	async function processWithStep(accountable: string | null, responsible: string[] = []) {
-		const processid = await insert('processes', {
+		const processid = await insertRow('processes', {
 			orgid: org.id,
 			title: 'Original',
 			accountable
 		});
-		const howid = await insert('hows', {
+		const howid = await insertRow('hows', {
 			orgid: org.id,
 			processid,
 			what: 'Original',
@@ -198,9 +186,7 @@ describe('admin-only writes from outside', () => {
 		});
 
 		it(`${who}: cannot create, rename, or delete teams`, async () => {
-			const teamid = (
-				await admin.from('teams').insert({ orgid: org.id, name: 'Team' }).select('id').single()
-			).data!.id;
+			const teamid = await insertRow('teams', { orgid: org.id, name: 'Team' });
 			const name = `team-${uuid()}`;
 			await client().from('teams').insert({ orgid: org.id, name });
 			await client().from('teams').update({ name: 'Renamed' }).eq('id', teamid);

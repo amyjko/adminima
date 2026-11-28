@@ -1035,18 +1035,49 @@ test('bolding leaves the words selected, facing the way they were chosen', async
 	expect(await source(page)).toBe('_hello!_ world');
 });
 
-test('pasted HTML runs nothing in the page', async ({ page }) => {
-	await open(page, 'hello');
-	await caret(page, '#editor p', 5);
-	await page.evaluate(() => {
-		const data = new DataTransfer();
-		data.setData('text/html', '<p>safe<img src="x" onerror="window.pwned = true"></p>');
-		data.setData('text/plain', 'safe');
+/** Paste exactly this clipboard content into the editor, the way the browser hands it over. */
+async function pasteData(page: import('@playwright/test').Page, data: Record<string, string>) {
+	await page.evaluate((data) => {
+		const transfer = new DataTransfer();
+		for (const [type, value] of Object.entries(data)) transfer.setData(type, value);
 		document
 			.getElementById('editor')!
 			.dispatchEvent(
-				new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
+				new ClipboardEvent('paste', { clipboardData: transfer, bubbles: true, cancelable: true })
 			);
+	}, data);
+}
+
+/**
+ * Send one keydown with exactly these properties. Playwright's keyboard picks `key` itself, which
+ * hides what real layouts send: a symbol with Shift held, another character with Option on a Mac.
+ * Returns whether the editor took the keystroke.
+ */
+type Keystroke = {
+	key: string;
+	code: string;
+	ctrlKey?: boolean;
+	metaKey?: boolean;
+	altKey?: boolean;
+	shiftKey?: boolean;
+	/** Chromium's way to say AltGr is held, which is what getModifierState('AltGraph') reads. */
+	modifierAltGraph?: boolean;
+};
+
+async function keydown(page: import('@playwright/test').Page, init: Keystroke) {
+	return page.evaluate((init) => {
+		const event = new KeyboardEvent('keydown', { ...init, bubbles: true, cancelable: true });
+		document.getElementById('editor')!.dispatchEvent(event);
+		return event.defaultPrevented;
+	}, init);
+}
+
+test('pasted HTML runs nothing in the page', async ({ page }) => {
+	await open(page, 'hello');
+	await caret(page, '#editor p', 5);
+	await pasteData(page, {
+		'text/html': '<p>safe<img src="x" onerror="window.pwned = true"></p>',
+		'text/plain': 'safe'
 	});
 	// Give a broken image every chance to fail and fire its handler.
 	await page.waitForLoadState('networkidle');
@@ -1063,15 +1094,7 @@ test('pasting over a selection spanning paragraphs replaces all of it', async ({
 		{ selector: '#editor p:nth-child(1)', offset: 6 },
 		{ selector: '#editor p:nth-child(2)', offset: 7 }
 	);
-	await page.evaluate(() => {
-		const data = new DataTransfer();
-		data.setData('text/plain', 'X');
-		document
-			.getElementById('editor')!
-			.dispatchEvent(
-				new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true })
-			);
-	});
+	await pasteData(page, { 'text/plain': 'X' });
 	expect(await source(page)).toBe('first Xline');
 });
 
@@ -1097,18 +1120,7 @@ test('the list shortcuts work with the symbol Shift really types', async ({ page
 	// On a US layout, Shift+8 arrives as `*` with the code Digit8, not as `8`.
 	await open(page, 'word');
 	await caret(page, '#editor p', 2);
-	await page.evaluate(() => {
-		document.getElementById('editor')!.dispatchEvent(
-			new KeyboardEvent('keydown', {
-				key: '*',
-				code: 'Digit8',
-				ctrlKey: true,
-				shiftKey: true,
-				bubbles: true,
-				cancelable: true
-			})
-		);
-	});
+	await keydown(page, { key: '*', code: 'Digit8', ctrlKey: true, shiftKey: true });
 	expect(await source(page)).toBe('- word');
 });
 
@@ -1117,19 +1129,30 @@ test('the heading shortcut works with the character Option really types on a Mac
 }) => {
 	await open(page, 'word');
 	await caret(page, '#editor p', 2);
-	await page.evaluate(() => {
-		document.getElementById('editor')!.dispatchEvent(
-			new KeyboardEvent('keydown', {
-				key: '¡',
-				code: 'Digit1',
-				metaKey: true,
-				altKey: true,
-				bubbles: true,
-				cancelable: true
-			})
-		);
-	});
+	await keydown(page, { key: '¡', code: 'Digit1', metaKey: true, altKey: true });
 	expect(await source(page)).toBe('# word');
+});
+
+test('the shortcuts still work from the number pad', async ({ page }) => {
+	// The number pad's code isn't a Digit, so this is the key itself, as it always was.
+	await open(page, 'word');
+	await caret(page, '#editor p', 2);
+	await keydown(page, { key: '1', code: 'Numpad1', ctrlKey: true, altKey: true });
+	expect(await source(page)).toBe('# word');
+});
+
+test('AltGr is still left alone, so European layouts can type @', async ({ page }) => {
+	await open(page, 'word');
+	await caret(page, '#editor p', 4);
+	const taken = await keydown(page, {
+		key: '@',
+		code: 'Digit2',
+		ctrlKey: true,
+		altKey: true,
+		modifierAltGraph: true
+	});
+	expect(taken).toBe(false);
+	expect(await source(page)).toBe('word');
 });
 
 test('dragging text within the editor does not delete it', async ({ page }) => {
@@ -1145,4 +1168,96 @@ test('dragging text within the editor does not delete it', async ({ page }) => {
 	});
 	expect(prevented).toBe(true);
 	expect(await source(page)).toBe('keep this');
+});
+
+/**
+ * Mount one Button in a form, with its action and the form's submissions counted on the window.
+ * The form is there because a button's type decides whether pressing it submits one.
+ */
+async function button(
+	page: import('@playwright/test').Page,
+	props: { tip: string; warning?: boolean },
+	text: string
+) {
+	// An error thrown inside the component doesn't fail anything on its own; collect them so the
+	// tests can.
+	const errors: string[] = [];
+	page.on('pageerror', (error) => errors.push(error.message));
+	(page as never as Record<string, unknown>).buttonErrors = errors;
+	await page.goto('/');
+	await page.evaluate(
+		async ({ props, text }) => {
+			const path = '/src/lib/editor/mount.ts';
+			const mod = await import(path);
+			const counts = { actions: 0, submits: 0 };
+			(window as never as Record<string, unknown>).counts = counts;
+			const form = document.createElement('form');
+			form.id = 'wrap';
+			form.style.position = 'relative';
+			form.style.zIndex = '9999';
+			form.style.background = 'white';
+			form.addEventListener('submit', (event) => {
+				event.preventDefault();
+				counts.submits++;
+			});
+			document.body.prepend(form);
+			mod.mountButton(form, { ...props, action: () => counts.actions++ }, text);
+		},
+		{ props, text }
+	);
+	return page.locator('#wrap');
+}
+
+/** What the button threw while the test drove it, which should be nothing. */
+function thrown(page: import('@playwright/test').Page) {
+	return (page as never as Record<string, unknown>).buttonErrors as string[];
+}
+
+function counts(page: import('@playwright/test').Page) {
+	return page.evaluate(
+		() =>
+			(window as never as Record<string, unknown>).counts as { actions: number; submits: number }
+	);
+}
+
+test('a button that shows words is named by them, and its tip describes it', async ({ page }) => {
+	const wrap = await button(page, { tip: 'Log out of the application.' }, 'Log out');
+	const named = wrap.getByRole('button', { name: 'Log out', exact: true });
+	await expect(named).toBeVisible();
+	await expect(named).not.toHaveAttribute('aria-label');
+	await expect(named).toHaveAttribute('title', 'Log out of the application.');
+});
+
+test('a button that shows only a symbol is named by its tip', async ({ page }) => {
+	const wrap = await button(page, { tip: 'Dismiss this alert' }, '×');
+	await expect(wrap.getByRole('button', { name: 'Dismiss this alert' })).toBeVisible();
+});
+
+test('a button is renamed when what it shows changes', async ({ page }) => {
+	const wrap = await button(page, { tip: 'Save this edit' }, '✎');
+	await expect(wrap.getByRole('button', { name: 'Save this edit' })).toBeVisible();
+	await wrap.locator('button span').evaluate((span) => (span.textContent = 'Save'));
+	await expect(wrap.getByRole('button', { name: 'Save', exact: true })).toBeVisible();
+	await wrap.locator('button span').evaluate((span) => (span.textContent = '✓'));
+	await expect(wrap.getByRole('button', { name: 'Save this edit' })).toBeVisible();
+});
+
+test('a warning button asks first, and cancelling does nothing', async ({ page }) => {
+	const wrap = await button(page, { tip: 'Delete this role', warning: true }, '× Delete this role');
+	await wrap.getByRole('button', { name: '× Delete this role' }).click();
+	expect((await counts(page)).actions).toBe(0);
+
+	await wrap.getByRole('button', { name: 'Cancel' }).click();
+	await expect(wrap.getByRole('button', { name: '× Delete this role' })).toBeVisible();
+	// Cancelling inside a form used to submit it, since the button had no type.
+	expect(await counts(page)).toEqual({ actions: 0, submits: 0 });
+	expect(thrown(page)).toEqual([]);
+});
+
+test('a warning button acts once its confirmation is pressed', async ({ page }) => {
+	const wrap = await button(page, { tip: 'Delete this role', warning: true }, '× Delete this role');
+	await wrap.getByRole('button', { name: '× Delete this role' }).click();
+	await wrap.getByRole('button', { name: 'Confirm: Delete this role' }).click();
+	expect(await counts(page)).toEqual({ actions: 1, submits: 0 });
+	expect(thrown(page)).toEqual([]);
 });

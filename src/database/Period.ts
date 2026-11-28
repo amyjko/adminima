@@ -1,4 +1,4 @@
-import { addDays, addWeeks, format, getDay, getWeek } from 'date-fns';
+import { addDays, addWeeks, format, getDay, getDaysInMonth, getWeek, startOfDay } from 'date-fns';
 import type { ProcessRow } from './Organization';
 
 /** e.g., Every March 1st. Month 1-12, date 1-31 */
@@ -14,14 +14,9 @@ export type Weekly = { type: 'weekly'; weeks: number; day: number };
 /** One of the above types of periods */
 type Period = AnnualDate | AnnuallyWeek | MonthlyDate | MonthlyWeekday | Weekly;
 
-/** Midnight at the start of the given date's day, in local time. */
-function startOfDay(date: Date): Date {
-	return new Date(date.getFullYear(), date.getMonth(), date.getDate());
-}
-
 /** The given day of a month, or the month's last day if it's shorter. Month is 0-11 and may overflow. */
 function clampedDate(year: number, month: number, day: number): Date {
-	const last = new Date(year, month + 1, 0).getDate();
+	const last = getDaysInMonth(new Date(year, month, 1));
 	return new Date(year, month, Math.min(Math.max(1, day), last));
 }
 
@@ -101,29 +96,29 @@ export function getNextPeriodDate(timestamp: number, period: Period): Date {
 	}
 }
 
+/** When a process is next due, as a timestamp, or undefined if it doesn't repeat. */
+function nextTime(process: ProcessRow, now: number): number | undefined {
+	if (process.repeat.length === 0) return undefined;
+	return Math.min(...process.repeat.map((period) => getNextPeriodDate(now, period).getTime()));
+}
+
+/** Repeating processes soonest first, then the rest, each group by title. */
 export function sortProcessesByNextDate(processes: ProcessRow[]): ProcessRow[] {
+	const now = Date.now();
+	const next = new Map(processes.map((process) => [process, nextTime(process, now)]));
 	return processes.toSorted((a, b) => {
-		const aRepeat = a.repeat;
-		const bRepeat = b.repeat;
-		if (aRepeat.length === 0) {
-			if (bRepeat.length === 0) return a.title.localeCompare(b.title);
-			else return 1;
-		} else {
-			if (bRepeat.length === 0) return -1;
-			else {
-				const now = Date.now();
-				const next = (repeat: Period[]) =>
-					Math.min(...repeat.map((period) => getNextPeriodDate(now, period).getTime()));
-				return next(aRepeat) - next(bRepeat) || a.title.localeCompare(b.title);
-			}
-		}
+		const aNext = next.get(a);
+		const bNext = next.get(b);
+		if (aNext === undefined && bNext === undefined) return a.title.localeCompare(b.title);
+		if (aNext === undefined) return 1;
+		if (bNext === undefined) return -1;
+		return aNext - bNext || a.title.localeCompare(b.title);
 	});
 }
 
 export function getNextProcessDate(process: ProcessRow): Date | undefined {
-	return process.repeat
-		.map((period) => getNextPeriodDate(Date.now(), period))
-		.toSorted((a, b) => a.getTime() - b.getTime())[0];
+	const next = nextTime(process, Date.now());
+	return next === undefined ? undefined : new Date(next);
 }
 
 export function formatNextDate(date: Date) {

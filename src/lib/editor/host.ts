@@ -337,14 +337,6 @@ export default class Host {
 		this.apply(setKind(this.markup, this.positionAt(point), kind), Names[kind]);
 	}
 
-	insertSegments(segments: Segment[]) {
-		const span = this.span();
-		if (span === undefined) return;
-		this.apply(
-			replaceRange(this.markup, this.positionAt(span.start), this.positionAt(span.end), segments)
-		);
-	}
-
 	undo() {
 		const restored = this.history.undo({ source: this.source, point: savePoint(this.root) });
 		if (restored === undefined) {
@@ -578,7 +570,9 @@ export default class Host {
 			case 'insertFromPaste':
 			case 'insertFromDrop':
 			// Dragging text within the editor is a delete here and an insert there. The insert is
-			// refused above, so letting the delete through would make the dragged text vanish.
+			// refused above, so letting the delete through would make the dragged text vanish. This
+			// also makes dragging text out of the editor, into another app, a copy rather than a move,
+			// which loses nothing.
 			case 'deleteByDrag':
 				// Handled on the clipboard events, which carry the data this one does not.
 				event.preventDefault();

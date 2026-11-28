@@ -7,6 +7,7 @@ import {
 	createInvite,
 	createTestOrg,
 	expectNoError,
+	insertRow,
 	joinOrg,
 	readRow,
 	trackOrg,
@@ -41,21 +42,12 @@ beforeAll(async () => {
 		'make away public'
 	);
 
-	const { data: role, error: roleError } = await admin
-		.from('roles')
-		.insert({ orgid: away.id, title: 'Away accountable' })
-		.select()
-		.single();
-	expectNoError(roleError, 'away role');
-	awayRole = role!.id;
-
-	const { data: process, error: processError } = await admin
-		.from('processes')
-		.insert({ orgid: away.id, title: 'Away process', accountable: awayRole })
-		.select()
-		.single();
-	expectNoError(processError, 'away process');
-	awayProcess = process!.id;
+	awayRole = await insertRow('roles', { orgid: away.id, title: 'Away accountable' });
+	awayProcess = await insertRow('processes', {
+		orgid: away.id,
+		title: 'Away process',
+		accountable: awayRole
+	});
 });
 
 afterAll(cleanup);
@@ -113,15 +105,11 @@ describe('assignments cannot reach across orgs', () => {
 	});
 
 	it("an admin cannot assign another org's profile to their role", async () => {
-		const { data: role } = await admin
-			.from('roles')
-			.insert({ orgid: home.id, title: 'Home role' })
-			.select()
-			.single();
+		const role = await insertRow('roles', { orgid: home.id, title: 'Home role' });
 		await home.admin.client
 			.from('assignments')
-			.insert({ orgid: home.id, roleid: role!.id, profileid: away.member.profileid });
-		const { data } = await admin.from('assignments').select('*').eq('roleid', role!.id);
+			.insert({ orgid: home.id, roleid: role, profileid: away.member.profileid });
+		const { data } = await admin.from('assignments').select('*').eq('roleid', role);
 		expect(data).toEqual([]);
 	});
 
@@ -158,15 +146,11 @@ describe('steps cannot be planted in another org', () => {
 	});
 
 	it("a member cannot add a step to another org's unowned process", async () => {
-		const { data: unowned } = await admin
-			.from('processes')
-			.insert({ orgid: away.id, title: 'Unowned' })
-			.select()
-			.single();
+		const unowned = await insertRow('processes', { orgid: away.id, title: 'Unowned' });
 		await home.member.client
 			.from('hows')
-			.insert({ orgid: home.id, processid: unowned!.id, what: 'Planted', visibility: 'public' });
-		const { data } = await admin.from('hows').select('id').eq('processid', unowned!.id);
+			.insert({ orgid: home.id, processid: unowned, what: 'Planted', visibility: 'public' });
+		const { data } = await admin.from('hows').select('id').eq('processid', unowned);
 		expect(data).toEqual([]);
 	});
 });
@@ -246,22 +230,18 @@ describe('changes are suggested as yourself', () => {
 		// The lead check looked up "the" profile of the caller, which fails outright once a person
 		// has a profile in more than one org.
 		const leadProfile = await joinOrg(away, home.member, 'Away lead');
-		const { data: change, error } = await admin
-			.from('suggestions')
-			.insert({
-				orgid: away.id,
-				who: away.admin.id,
-				what: 'Led change',
-				visibility: 'org',
-				lead: leadProfile
-			})
-			.select()
-			.single();
-		expectNoError(error, 'insert led change');
+		const id = await insertRow('suggestions', {
+			orgid: away.id,
+			who: away.admin.id,
+			what: 'Led change',
+			visibility: 'org',
+			lead: leadProfile
+		});
+		const change = (await readRow('suggestions', id))!;
 
-		const result = await home.member.db.udpateChangeWhat(change!, 'Edited by lead');
+		const result = await home.member.db.udpateChangeWhat(change, 'Edited by lead');
 		expectNoError(result.error, 'lead edit');
-		expect((await readRow('suggestions', change!.id))?.what).toBe('Edited by lead');
+		expect((await readRow('suggestions', id))?.what).toBe('Edited by lead');
 	});
 });
 
@@ -272,6 +252,15 @@ describe('comments are written as yourself', () => {
 			.from('comments')
 			.insert({ id, orgid: home.id, who: home.admin.id, what: 'Forged' });
 		expect(await readRow('comments', id)).toBeNull();
+	});
+
+	it('a member can still insert a comment as themselves', async () => {
+		const id = uuid();
+		const { error } = await home.member.client
+			.from('comments')
+			.insert({ id, orgid: home.id, who: home.member.id, what: 'Mine' });
+		expectNoError(error, 'comment as self');
+		expect((await readRow('comments', id))?.who).toBe(home.member.id);
 	});
 
 	it('a signed-out visitor cannot insert a comment in a public org', async () => {

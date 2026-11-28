@@ -55,21 +55,23 @@
 	}: Props = $props();
 
 	let confirm = $state(false);
+	const confirmation = $derived(`Confirm: ${tip}`);
 
-	let element: HTMLButtonElement | undefined = $state();
 	/** Until the content can be read, label it, which is right for every symbol-only button. */
 	let worded = $state(false);
 
-	// The content is a snippet, so read what it rendered, and keep reading as it changes.
-	$effect(() => {
-		if (element === undefined) return;
-		const button = element;
+	/**
+	 * The content is a snippet, so read what it rendered, and keep reading as it changes. Attached
+	 * rather than bound, so it starts and stops with the button itself, which the confirmation
+	 * unmounts while it shows.
+	 */
+	function watchContent(button: HTMLButtonElement) {
 		const update = () => (worded = namedByContent(button.textContent ?? ''));
 		update();
 		const observer = new MutationObserver(update);
 		observer.observe(button, { childList: true, characterData: true, subtree: true });
 		return () => observer.disconnect();
-	});
+	}
 </script>
 
 {#if confirm}
@@ -79,8 +81,8 @@
 		</button><button
 			type={submit ? 'submit' : 'button'}
 			class:warning
-			aria-label={`Confirm: ${tip}`}
-			title={`Confirm: ${tip}`}
+			aria-label={confirmation}
+			title={confirmation}
 			{onkeydown}
 			onclick={action}
 		>
@@ -89,7 +91,7 @@
 	</div>
 {:else}
 	<button
-		bind:this={element}
+		{@attach watchContent}
 		class:warning
 		class:end
 		class:chromeless

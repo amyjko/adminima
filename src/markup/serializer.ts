@@ -9,6 +9,7 @@ import Quote from './Quote';
 import Reference from './Reference';
 import type Block from './Block';
 import type Segment from './Segment';
+import { NumberedRegex } from './parser';
 
 const EmailRegex =
 	/[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*/g;
@@ -105,8 +106,10 @@ function escapeParagraph(line: string): string {
 	// A lone dash or bullet is an empty list item, once the line is trimmed.
 	if (line.trim() === '-' || line.trim() === '•') return `\\${line.trimStart()}`;
 	// A numbered prefix is escaped at its period, since a leading digit isn't what triggers it.
-	const numbered = /^([0-9]+)\.(?![0-9])/.exec(line);
-	if (numbered) return `${numbered[1]}\\${line.slice(numbered[1].length)}`;
+	if (NumberedRegex.test(line)) {
+		const digits = line.indexOf('.');
+		return `${line.slice(0, digits)}\\${line.slice(digits)}`;
+	}
 	return line;
 }
 
