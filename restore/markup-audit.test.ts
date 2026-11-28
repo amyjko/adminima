@@ -73,6 +73,34 @@ const Columns: [table: string, column: string][] = [
 /** Anything that makes a value more than plain prose, and so a candidate for being rewritten. */
 const Exposed = /[\\*_<@"]|^#|^\s*\d+\./m;
 
+/**
+ * What the November 2026 parser fixes read differently from before, line by line. The round trip
+ * can't see these: old and new code each agree with themselves. They're what someone would notice
+ * on screen the first time a document loads after the deploy.
+ *
+ *   An unclosed `<`, as in `a < b`, was a reference with no target; it's text now.
+ *   A line opening with a decimal, `1.5 apples`, was a numbered list; it's a paragraph now.
+ *   A line of just `-` or `•` was a paragraph; it's an empty list item now.
+ */
+export function readsDifferently(value: string): string[] {
+	const reasons = new Set<string>();
+	for (const raw of value.split('\n')) {
+		const line = raw.trim();
+		if (/^[0-9]+\.[0-9]/.test(line)) reasons.add('decimal opening a line');
+		if (line === '-' || line === '•') reasons.add('lone list marker');
+		// An unescaped `<` with no unescaped `>` after it on the line.
+		let open = false;
+		for (let index = 0; index < line.length; index++) {
+			const next = line.charAt(index);
+			if (next === '\\') index++;
+			else if (next === '<') open = true;
+			else if (next === '>') open = false;
+		}
+		if (open) reasons.add('unclosed <');
+	}
+	return [...reasons];
+}
+
 /** A rough label for what changed, so a long report can be skimmed rather than read. */
 function classify(before: string, after: string): string {
 	if (before.replace(/\n{2,}/g, '\n\n') === after) return 'blank line spacing';
@@ -239,6 +267,7 @@ test.skipIf(!url)(
 		const unsettled: string[] = [];
 		let reshaped = 0;
 		const lines: string[] = [];
+		const differently = new Map<string, string[]>();
 		let total = 0;
 		let exposed = 0;
 		let changed = 0;
@@ -259,6 +288,11 @@ test.skipIf(!url)(
 					rewritten += result.rewritten;
 
 					if (result.reshaped) reshaped++;
+					for (const reason of readsDifferently(before))
+						differently.set(reason, [
+							...(differently.get(reason) ?? []),
+							`--- ${table}.${column} ${row.id}\n${JSON.stringify(before)}`
+						]);
 					if (result.dropped)
 						losses.push(
 							`--- ${table}.${column} ${row.id}\nbefore: ${JSON.stringify(before)}\n` +
@@ -296,6 +330,10 @@ test.skipIf(!url)(
 			`Bytes changed:     ${changed} of ${total} values (${percent(changed, total)}) if reserialized whole`,
 			`Blocks rewritten:  ${rewritten} of ${blocks} (${percent(rewritten, blocks)}) <- the odds for any one edit`,
 			`In scope at all:   ${exposed} of ${total} (${percent(exposed, total)}); the rest is plain prose`,
+			`Reads differently: ${[...differently.values()].reduce((n, v) => n + v.length, 0)} values since the November 2026 parser fixes; see below`,
+			...[...differently.entries()].map(
+				([reason, values]) => `  ${String(values.length).padStart(6)}  ${reason}`
+			),
 			'',
 			...[...counts.entries()]
 				.sort((a, b) => b[1] - a[1])
@@ -308,6 +346,9 @@ test.skipIf(!url)(
 			out,
 			`${summary}\n\n${losses.length > 0 ? `WORDS DROPPED\n\n${losses.join('\n\n')}\n\n` : ''}` +
 				`${unsettled.length > 0 ? `NEVER SETTLES\n\n${unsettled.join('\n\n')}\n\n` : ''}` +
+				[...differently.entries()]
+					.map(([reason, values]) => `READS DIFFERENTLY: ${reason}\n\n${values.join('\n\n')}\n\n`)
+					.join('') +
 				`NORMALIZED\n\n${lines.join('\n\n')}\n`,
 			'utf8'
 		);
@@ -326,3 +367,11 @@ test.skipIf(!url)(
 	},
 	120000
 );
+
+test('readsDifferently finds exactly the constructs whose meaning changed', () => {
+	expect(readsDifferently('a < b')).toEqual(['unclosed <']);
+	expect(readsDifferently('see <Amy@registrar> and a \\< b')).toEqual([]);
+	expect(readsDifferently('1.5 apples\n\n1. a list')).toEqual(['decimal opening a line']);
+	expect(readsDifferently('before\n-\nafter')).toEqual(['lone list marker']);
+	expect(readsDifferently('- an item\n• another')).toEqual([]);
+});
