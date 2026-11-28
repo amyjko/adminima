@@ -58,6 +58,7 @@ export type TestOrg = {
 /** Everything created by a test, so it can be torn down in the right order. */
 const createdUsers: string[] = [];
 const createdOrgs: string[] = [];
+const createdInvites: string[] = [];
 
 function unique(prefix: string) {
 	return `${prefix}-${uuid().slice(0, 8)}@example.com`;
@@ -104,6 +105,7 @@ export async function createTestOrg(name = 'E2E Org'): Promise<TestOrg> {
 	const invite = uuid();
 	const { error: inviteError } = await admin.from('invites').insert({ id: invite, used: false });
 	if (inviteError) throw new Error(`invite insert failed: ${inviteError.message}`);
+	createdInvites.push(invite);
 
 	const { data: orgid, error: createError } = await adminPerson.db.createOrganization(
 		name,
@@ -130,6 +132,32 @@ export async function createTestOrg(name = 'E2E Org'): Promise<TestOrg> {
 	return { id: orgid, admin: adminPerson, member: memberPerson, outsider };
 }
 
+/**
+ * Add an existing person to another org, as that org's admin, and return their new profile id.
+ *
+ * Every fixture person otherwise belongs to exactly one org, which hides policies that assume a
+ * person has a single profile.
+ */
+export async function joinOrg(org: TestOrg, person: TestPerson, name = 'Joined'): Promise<string> {
+	const { error } = await org.admin.db.addPersonByEmail(org.id, person.email, name);
+	if (error) throw new Error(`addPersonByEmail failed: ${error.message}`);
+	return profileIdFor(org.id, person.id);
+}
+
+/** Make an unused invite, as only the service role can, and track it for cleanup. */
+export async function createInvite(): Promise<string> {
+	const invite = uuid();
+	const { error } = await admin.from('invites').insert({ id: invite, used: false });
+	if (error) throw new Error(`invite insert failed: ${error.message}`);
+	createdInvites.push(invite);
+	return invite;
+}
+
+/** Track an org a test created outside createTestOrg, so cleanup removes it. */
+export function trackOrg(orgid: string) {
+	createdOrgs.push(orgid);
+}
+
 /** Look up a person's profile id in an org, via the service role so RLS can't hide it. */
 export async function profileIdFor(orgid: string, personid: string): Promise<string> {
 	const { data, error } = await admin
@@ -153,12 +181,21 @@ export async function readRow<T extends keyof Database['public']['Tables']>(
 
 /** Remove everything created during the run. Orgs cascade to their child rows. */
 export async function cleanup() {
+	const failures: string[] = [];
 	for (const orgid of createdOrgs.splice(0)) {
-		await admin.from('orgs').delete().eq('id', orgid);
+		const { error } = await admin.from('orgs').delete().eq('id', orgid);
+		if (error) failures.push(`org ${orgid}: ${error.message}`);
+	}
+	if (createdInvites.length > 0) {
+		const { error } = await admin.from('invites').delete().in('id', createdInvites.splice(0));
+		if (error) failures.push(`invites: ${error.message}`);
 	}
 	for (const userid of createdUsers.splice(0)) {
-		await admin.auth.admin.deleteUser(userid);
+		const { error } = await admin.auth.admin.deleteUser(userid);
+		if (error) failures.push(`user ${userid}: ${error.message}`);
 	}
+	// A failed teardown leaves rows behind that later files in the same database can trip over.
+	if (failures.length > 0) throw new Error(`cleanup failed:\n${failures.join('\n')}`);
 }
 
 /** Assert a bare error value is null. For raw PostgREST results and destructured errors. */

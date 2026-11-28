@@ -3,6 +3,14 @@
 We'll document all notable changes in this file, including bug fixes, enhancements, and dependency updates.
 Dates should be in`YYYY-MM-DD` format and versions are in [semantic versioning](http://semver.org/) format.
 
+## v0.10.10 2026-11-28
+
+### Fixed
+
+- People who belong to more than one organization can now edit changes they lead.
+- Closed gaps that let people act in organizations they don't belong to.
+- Signed-out visitors are asked to log in before suggesting a change.
+
 ## v0.10.9 2026-11-14
 
 ### Changed
