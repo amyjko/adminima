@@ -6,7 +6,7 @@ import Reference from '../../markup/Reference';
 import Link from '../../markup/Link';
 import Characters from '../../markup/Text';
 import { parseWithSpans } from '../../markup/parser';
-import { renderMarkup } from './render';
+import { BlockAttribute, renderMarkup } from './render';
 import { readDocument } from './read';
 import { spliceSource } from './splice';
 import { markupFromHTML, markupFromText } from './paste';
@@ -29,7 +29,8 @@ import {
 	setKind,
 	split,
 	insert,
-	insertMarkup,
+	replaceRange,
+	replaceRangeWithMarkup,
 	type Edit,
 	type Kind,
 	type Position
@@ -251,6 +252,12 @@ export default class Host {
 	private readBack() {
 		if (this.composing) return;
 		this.markup = readDocument(this.root);
+		// Positions name a block by its index, read off the block's id. When the browser merges
+		// blocks itself (a cut, or a delete across them), the survivors keep their old ids, so ids
+		// past the merge would point one block too far. Renumber them in place, which leaves the
+		// caret's nodes alone.
+		for (const [index, block] of Array.from(this.root.children).entries())
+			block.setAttribute(BlockAttribute, `b${index}`);
 		this.emit();
 		this.report();
 	}
@@ -328,12 +335,6 @@ export default class Host {
 		const point = savePoint(this.root);
 		if (point === undefined) return;
 		this.apply(setKind(this.markup, this.positionAt(point), kind), Names[kind]);
-	}
-
-	insertSegments(segments: Segment[]) {
-		const span = this.span();
-		if (span === undefined) return;
-		this.apply(insert(this.markup, this.positionAt(span.start), span.end.offset, segments));
 	}
 
 	undo() {
@@ -431,7 +432,7 @@ export default class Host {
 		this.pending = undefined;
 		if (where === undefined) return;
 		this.apply(
-			insert(this.markup, where.start, where.end.offset, replacement),
+			replaceRange(this.markup, where.start, where.end, replacement),
 			replacement.length === 0 ? 'Reference removed' : 'Reference inserted'
 		);
 		this.focus();
@@ -568,6 +569,11 @@ export default class Host {
 				return;
 			case 'insertFromPaste':
 			case 'insertFromDrop':
+			// Dragging text within the editor is a delete here and an insert there. The insert is
+			// refused above, so letting the delete through would make the dragged text vanish. This
+			// also makes dragging text out of the editor, into another app, a copy rather than a move,
+			// which loses nothing.
+			case 'deleteByDrag':
 				// Handled on the clipboard events, which carry the data this one does not.
 				event.preventDefault();
 				return;
@@ -654,10 +660,13 @@ export default class Host {
 		if (key.getModifierState && key.getModifierState('AltGraph')) return;
 
 		const lower = key.key.toLowerCase();
+		// The digit on the key, whatever it types: with Shift held it's a symbol (& * ( on a US
+		// layout), and with Option on a Mac it's another character again (¡ ™ £).
+		const digit = /^Digit[0-9]$/.test(key.code ?? '') ? key.code.slice(5) : key.key;
 
 		if (key.altKey) {
 			const kinds: Record<string, Kind> = { '0': 'paragraph', '1': 'heading1', '2': 'heading2' };
-			const kind = kinds[key.key];
+			const kind = kinds[digit];
 			if (kind !== undefined) {
 				event.preventDefault();
 				this.setKind(kind);
@@ -667,7 +676,7 @@ export default class Host {
 
 		if (key.shiftKey) {
 			const kinds: Record<string, Kind> = { '7': 'numbered', '8': 'bullets', '9': 'quote' };
-			const kind = kinds[key.key];
+			const kind = kinds[digit];
 			if (kind !== undefined) {
 				event.preventDefault();
 				this.setKind(kind);
@@ -726,13 +735,17 @@ export default class Host {
 			return;
 		}
 
-		const pasted =
-			html !== ''
-				? markupFromHTML(html, this.root.ownerDocument, this.options.origin)
-				: markupFromText(text);
+		const pasted = html !== '' ? markupFromHTML(html, this.options.origin) : markupFromText(text);
 
 		const span = this.span();
 		if (span === undefined) return;
-		this.apply(insertMarkup(this.markup, this.positionAt(span.start), span.end.offset, pasted));
+		this.apply(
+			replaceRangeWithMarkup(
+				this.markup,
+				this.positionAt(span.start),
+				this.positionAt(span.end),
+				pasted
+			)
+		);
 	};
 }

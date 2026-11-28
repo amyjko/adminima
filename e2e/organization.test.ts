@@ -78,7 +78,14 @@ describe('organization CRUD', () => {
 
 	it('getPath returns the newest path, or the id when there is none', async () => {
 		const row = await readRow('orgs', org.id);
-		expect(Organization.getPath(row!)).toBe(row!.paths[row!.paths.length - 1]);
+		// addOrgPath puts the newest first, so with several paths it's the first, not the last.
+		const newest = `newest-${row!.id.slice(0, 8)}`;
+		expectOk(await org.admin.db.addOrgPath(row!, newest), 'addOrgPath');
+		const updated = await readRow('orgs', org.id);
+		expect(updated!.paths.length).toBeGreaterThan(1);
+		expect(Organization.getPath(updated!)).toBe(newest);
+
+		expect(Organization.getPath({ ...updated!, paths: [] })).toBe(org.id);
 	});
 
 	it('getPersonsOrganizations lists orgs the person belongs to', async () => {

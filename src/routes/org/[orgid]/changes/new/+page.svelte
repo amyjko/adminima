@@ -16,6 +16,7 @@
 	import { RoleItem } from '#lib/RoleLink.svelte';
 	import { ProcessItem } from '#lib/ProcessLink.svelte';
 	import Organization from '#database/Organization.ts';
+	import Link from '#lib/Link.svelte';
 
 	const { data } = $props();
 
@@ -71,73 +72,79 @@
 
 <Header>Suggest a Change</Header>
 
-<div class="form">
-	<Field label="Title" bind:text={newRequestTitle} />
-	<Labeled label={org.prompt.trim().length === 0 ? defaultPrompt : org.prompt} id="new-change">
-		<MarkupView
-			bind:markup={newRequestProblem}
-			editing
-			placeholder="Detail your change suggestion"
-			id="new-change"
-			labelled
-		/>
-	</Labeled>
+{#if !$user}
+	<p>Want to suggest a change? <Link to="/login">log in</Link>.</p>
+{:else}
+	<div class="form">
+		<Field label="Title" bind:text={newRequestTitle} />
+		<Labeled label={org.prompt.trim().length === 0 ? defaultPrompt : org.prompt} id="new-change">
+			<MarkupView
+				bind:markup={newRequestProblem}
+				editing
+				placeholder="Detail your change suggestion"
+				id="new-change"
+				labelled
+			/>
+		</Labeled>
 
-	<Labeled label="Affected Roles">
-		<Options
-			id="affected-role"
-			tip="Add a role that is affected by this suggestion."
-			view={{ snippet: RoleItem, data: roles }}
-			options={[
-				undefined,
-				...roles
-					.toSorted((a, b) => a.title.localeCompare(b.title))
-					.map((role) => {
-						return role.id;
-					})
-			]}
-			searchable={{
-				placeholder: 'role',
-				include: (item, query) =>
-					roles
-						.find((r) => r.id === item)
-						?.title.toLowerCase()
-						.includes(query.toLowerCase()) === true
-			}}
-			bind:selection={role}
-			change={(r) => {
-				role = r;
-				return true;
-			}}
-		/>
-	</Labeled>
-	<Labeled label="Affected Processes">
-		<Options
-			id="affected-process"
-			tip="Add a process that is affected by this suggestion."
-			options={[
-				undefined,
-				...processes.toSorted((a, b) => a.title.localeCompare(b.title)).map((process) => process.id)
-			]}
-			searchable={{
-				placeholder: 'process',
-				include: (item: string, query: string) =>
-					processes
-						.find((s) => s.id === item)
-						?.title.toLowerCase()
-						.includes(query.toLowerCase()) === true
-			}}
-			view={{ snippet: ProcessItem, data: processes }}
-			bind:selection={process}
-			change={(p) => {
-				process = p;
-				return true;
-			}}
-		/>
-	</Labeled>
+		<Labeled label="Affected Roles">
+			<Options
+				id="affected-role"
+				tip="Add a role that is affected by this suggestion."
+				view={{ snippet: RoleItem, data: roles }}
+				options={[
+					undefined,
+					...roles
+						.toSorted((a, b) => a.title.localeCompare(b.title))
+						.map((role) => {
+							return role.id;
+						})
+				]}
+				searchable={{
+					placeholder: 'role',
+					include: (item, query) =>
+						roles
+							.find((r) => r.id === item)
+							?.title.toLowerCase()
+							.includes(query.toLowerCase()) === true
+				}}
+				bind:selection={role}
+				change={(r) => {
+					role = r;
+					return true;
+				}}
+			/>
+		</Labeled>
+		<Labeled label="Affected Processes">
+			<Options
+				id="affected-process"
+				tip="Add a process that is affected by this suggestion."
+				options={[
+					undefined,
+					...processes
+						.toSorted((a, b) => a.title.localeCompare(b.title))
+						.map((process) => process.id)
+				]}
+				searchable={{
+					placeholder: 'process',
+					include: (item: string, query: string) =>
+						processes
+							.find((s) => s.id === item)
+							?.title.toLowerCase()
+							.includes(query.toLowerCase()) === true
+				}}
+				view={{ snippet: ProcessItem, data: processes }}
+				bind:selection={process}
+				change={(p) => {
+					process = p;
+					return true;
+				}}
+			/>
+		</Labeled>
 
-	<Button tip="Submit the suggestion." end {active} action={createChange}>create</Button>
-</div>
+		<Button tip="Submit the suggestion." end {active} action={createChange}>create</Button>
+	</div>
+{/if}
 
 {#if newRequestError}
 	<Oops text={newRequestError} />

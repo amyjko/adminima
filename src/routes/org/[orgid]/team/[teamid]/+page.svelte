@@ -70,7 +70,7 @@
 		tip="Delete this team from the organization. Any roles on the team will remain, but be teamless."
 		action={async () => {
 			// Navigating away on success; refreshing here would reload a deleted team.
-			const { error } = await mutate(db.deleteTeam(team.id), "Couldn't delete the team.", {
+			const { error } = await mutate(db.deleteTeam(team), "Couldn't delete the team.", {
 				refresh: false
 			});
 			if (error === null) await goto(`/org/${Organization.getPath(org)}/roles`);

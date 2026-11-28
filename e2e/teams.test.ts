@@ -95,7 +95,7 @@ describe('team CRUD', () => {
 		);
 		expect((await readRow('roles', role!.id))?.team).toBe(team.id);
 
-		expectOk(await org.admin.db.deleteTeam(team.id), 'deleteTeam');
+		expectOk(await org.admin.db.deleteTeam(team), 'deleteTeam');
 
 		expect(await readRow('teams', team.id)).toBeNull();
 		// roles.team is `on delete set null`, so the role survives with no team.
@@ -131,8 +131,13 @@ describe('team queries', () => {
 
 		// .single() over an empty result is an error, not a null row.
 		const other = await createTestOrg('Team Query Elsewhere');
-		const { data: missing } = await Organization.queryTeam(other.admin.client, other.id, team.id);
+		const { data: missing, error: missingError } = await Organization.queryTeam(
+			other.admin.client,
+			other.id,
+			team.id
+		);
 		expect(missing).toBeNull();
+		expect(missingError).not.toBeNull();
 	});
 
 	it('queryTeamRoles returns only the roles on that team', async () => {
@@ -168,7 +173,7 @@ describe('team access control', () => {
 
 	it('a non-admin member cannot delete a team', async () => {
 		const team = await newTeam('Protected Team');
-		await org.member.db.deleteTeam(team.id);
+		await org.member.db.deleteTeam(team);
 		// RLS filters the delete rather than erroring, so assert the row survived.
 		expect(await readRow('teams', team.id)).not.toBeNull();
 	});

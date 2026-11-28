@@ -3,6 +3,27 @@
 We'll document all notable changes in this file, including bug fixes, enhancements, and dependency updates.
 Dates should be in`YYYY-MM-DD` format and versions are in [semantic versioning](http://semver.org/) format.
 
+## v0.10.10 2026-11-28
+
+### Fixed
+
+- People who belong to more than one organization can now edit changes they lead.
+- Closed gaps that let people act in organizations they don't belong to.
+- Signed-out visitors are asked to log in before suggesting a change.
+- Processes sorted by when they're next due are now in date order.
+- Next due dates are now right for schedules like "2nd Monday", the 31st, and every few weeks.
+- Possible duplicate processes are all listed, including titles with accented letters.
+- Empty list items, a lone "<", and numbers like 1.5 at the start of a line now save as written.
+- Pasting over a selection that spans lines now replaces all of it.
+- Pasting formatted text can no longer run anything from where it was copied.
+- Keyboard shortcuts for headings, lists and quotes now work on every keyboard layout.
+- Dragging text within the editor no longer deletes it.
+- Deleting a role also removes it from changes that mention it.
+- Notices are easier to read, with dark text on their orange background.
+- Screen readers can find the site header.
+- Buttons are named by the words they show, so voice control can press them by what's on screen.
+- The confirm and cancel buttons that appear before deleting something now say what they do.
+
 ## v0.10.9 2026-11-14
 
 ### Changed

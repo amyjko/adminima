@@ -59,26 +59,6 @@ export async function selectKeys(client, entry, { orgIds, ids } = {}) {
 	);
 }
 
-/** Rows keyed by primary key, for labelling and for comparing values. */
-export async function fetchRows(client, entry, keyValues) {
-	if (keyValues.length === 0) return new Map();
-	const labelColumns = [...new Set([...entry.key, ...entry.label, 'id'])]
-		.filter(Boolean)
-		.map((c) => `"${c}"`)
-		.join(', ');
-	const params = entry.key.map((_, i) => keyValues.map((v) => (Array.isArray(v) ? v[i] : v)));
-	const predicate = entry.key.map((k, i) => `"${k}" = any($${i + 1}::uuid[])`).join(' and ');
-	const { rows } = await client.query(
-		`select ${labelColumns} from public."${entry.name}" where ${predicate}`,
-		params
-	);
-	const map = new Map();
-	for (const row of rows) {
-		map.set(entry.key.map((k) => row[k]).join(':'), row);
-	}
-	return map;
-}
-
 /** The columns whose value must be withheld at insert time and set by a later UPDATE. */
 export function deferredColumns(entry) {
 	return entry.fks.filter((fk) => fk.onMissing === 'defer').map((fk) => fk.column);

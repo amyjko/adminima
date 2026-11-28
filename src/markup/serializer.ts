@@ -9,6 +9,7 @@ import Quote from './Quote';
 import Reference from './Reference';
 import type Block from './Block';
 import type Segment from './Segment';
+import { NumberedRegex } from './parser';
 
 const EmailRegex =
 	/[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]+@[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)*/g;
@@ -30,23 +31,29 @@ function escapeLink(text: string): string {
 	return text.replace(/[\\>@]/g, (character) => `\\${character}`);
 }
 
-function serializeSegment(segment: Segment, first = false): string {
+/**
+ * Serialize one segment. `opensParagraph` is true for the first segment of a paragraph line, the
+ * only place where a bold run can be misread: there, `* ` is a bullet. In headings, list items and
+ * quotes the block's own prefix comes first, so nothing there can be mistaken for one.
+ */
+function serializeSegment(segment: Segment, opensParagraph = false): string {
 	if (segment instanceof Characters) {
 		if (segment.format === '') return escapeText(segment.text);
 		/*
 		 * Whitespace just inside a formatting run stays exactly where it was written, with one
-		 * exception: a bold run that opens a line with a space reads as a bullet, since `* ` is one.
-		 * That space is moved outside, where the line trim takes it — but it was a leading space at
-		 * the start of a line, which the trim would have taken either way.
+		 * exception: a bold run that opens a paragraph with a space reads as a bullet, since `* ` is
+		 * one. That space is moved outside, where the line trim takes it — but it was a leading
+		 * space at the start of a line, which the trim would have taken either way.
 		 *
 		 * Everything else is left alone. Moving trailing whitespace out put it at the end of a
 		 * line, where the trim ate it: `_Overview _` became `_Overview_ ` became `_Overview_`, and
 		 * a space somebody typed was gone. Real documents are full of that shape.
 		 */
-		if (segment.text.trim() === '')
-			return segment.text === '' ? `${segment.format}${segment.format}` : segment.text;
-		const ambiguous = first && segment.format === '*' && /^\s/.test(segment.text);
+		const ambiguous = opensParagraph && segment.format === '*' && /^\s/.test(segment.text);
 		if (!ambiguous) return `${segment.format}${escapeText(segment.text)}${segment.format}`;
+		// A bold run of nothing but spaces, opening a paragraph, can't be written unambiguously at
+		// all; keep the spaces and lose the bold, which nobody can see on whitespace anyway.
+		if (segment.text.trim() === '') return segment.text;
 		const trimmed = segment.text.replace(/^\s+/, '');
 		const before = segment.text.slice(0, segment.text.length - trimmed.length);
 		return `${before}${segment.format}${escapeText(trimmed)}${segment.format}`;
@@ -67,11 +74,11 @@ const EmailLocalEnd = /[a-zA-Z0-9.!#$%&'*+/=?^_`{|}~-]$/;
 /** The first character of what follows an email, if it could be read as part of the domain. */
 const EmailDomainStart = /^[a-zA-Z0-9.-]/;
 
-function serializeSegments(segments: Segment[]): string {
+function serializeSegments(segments: Segment[], paragraph = false): string {
 	// Serialize everything once, writing auto-linked emails bare, so that each one can see what
 	// its neighbors look like before deciding whether writing it bare is safe.
 	const parts = segments.map((segment, index) =>
-		isAutoLink(segment) ? segment.text : serializeSegment(segment, index === 0)
+		isAutoLink(segment) ? segment.text : serializeSegment(segment, paragraph && index === 0)
 	);
 
 	let result = '';
@@ -96,14 +103,18 @@ function serializeSegments(segments: Segment[]): string {
 function escapeParagraph(line: string): string {
 	if (line.startsWith('#') || line.startsWith('"') || line.startsWith('• ')) return `\\${line}`;
 	if (line.startsWith('- ')) return `\\${line}`;
+	// A lone dash or bullet is an empty list item, once the line is trimmed.
+	if (line.trim() === '-' || line.trim() === '•') return `\\${line.trimStart()}`;
 	// A numbered prefix is escaped at its period, since a leading digit isn't what triggers it.
-	const numbered = /^([0-9]+)\./.exec(line);
-	if (numbered) return `${numbered[1]}\\${line.slice(numbered[1].length)}`;
+	if (NumberedRegex.test(line)) {
+		const digits = line.indexOf('.');
+		return `${line.slice(0, digits)}\\${line.slice(digits)}`;
+	}
 	return line;
 }
 
 export function serializeBlock(block: Block): string {
-	if (block instanceof Paragraph) return escapeParagraph(serializeSegments(block.segments));
+	if (block instanceof Paragraph) return escapeParagraph(serializeSegments(block.segments, true));
 	else if (block instanceof Heading)
 		return `${'#'.repeat(block.level)} ${serializeSegments(block.text)}`;
 	else if (block instanceof Bullets)

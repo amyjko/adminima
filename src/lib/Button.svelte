@@ -1,6 +1,16 @@
 <script module lang="ts">
 	export const Delete = '×';
 	export const Confirm = '✓';
+
+	/**
+	 * Whether a button's own content is enough to name it. A button that shows words is named by
+	 * them, and its tip only describes it: an aria-label would replace what's on screen, so someone
+	 * using voice control couldn't say "click Log out" and someone reading along would hear words
+	 * that aren't there. A button showing only a symbol (×, ✎, ⏶, B) needs its tip as its name.
+	 */
+	export function namedByContent(text: string): boolean {
+		return /\p{L}{2,}/u.test(text);
+	}
 </script>
 
 <script lang="ts">
@@ -45,13 +55,34 @@
 	}: Props = $props();
 
 	let confirm = $state(false);
+	const confirmation = $derived(`Confirm: ${tip}`);
+
+	/** Until the content can be read, label it, which is right for every symbol-only button. */
+	let worded = $state(false);
+
+	/**
+	 * The content is a snippet, so read what it rendered, and keep reading as it changes. Attached
+	 * rather than bound, so it starts and stops with the button itself, which the confirmation
+	 * unmounts while it shows.
+	 */
+	function watchContent(button: HTMLButtonElement) {
+		const update = () => (worded = namedByContent(button.textContent ?? ''));
+		update();
+		const observer = new MutationObserver(update);
+		observer.observe(button, { childList: true, characterData: true, subtree: true });
+		return () => observer.disconnect();
+	}
 </script>
 
 {#if confirm}
 	<div class="row">
-		<button onclick={() => (confirm = false)}>{Delete}</button><button
-			type={submit ? 'submit' : null}
+		<button type="button" aria-label="Cancel" title="Cancel" onclick={() => (confirm = false)}>
+			{Delete}
+		</button><button
+			type={submit ? 'submit' : 'button'}
 			class:warning
+			aria-label={confirmation}
+			title={confirmation}
 			{onkeydown}
 			onclick={action}
 		>
@@ -60,6 +91,7 @@
 	</div>
 {:else}
 	<button
+		{@attach watchContent}
 		class:warning
 		class:end
 		class:chromeless
@@ -68,7 +100,7 @@
 		aria-pressed={pressed === undefined ? null : pressed}
 		{tabindex}
 		title={shortcut ? `${tip} (${shortcut})` : tip}
-		aria-label={tip}
+		aria-label={worded ? undefined : tip}
 		aria-keyshortcuts={keys}
 		{onkeydown}
 		onclick={(event) => {

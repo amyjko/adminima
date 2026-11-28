@@ -330,6 +330,9 @@ isOneToOne: false
 "delete_comment":
 { Args: { "_commentid": string,"_id": string,"_orgid": string,"_table": string }; Returns: undefined
                            },
+"delete_role":
+{ Args: { "_roleid": string }; Returns: undefined
+                           },
 "getprofileid":
 { Args: { "_orgid": string }; Returns: string
                            },

@@ -12,7 +12,7 @@
 	const user = getUser();
 </script>
 
-<div class="header">
+<header class="header">
 	<span>
 		{#if page.url.pathname !== '/'}<Link to="/">{Logo}</Link> Adminima{/if}
 	</span>
@@ -22,7 +22,7 @@
 				Login
 			</Link>{/if}
 	</span>
-</div>
+</header>
 <main class="page" data-sveltekit-reload={updated.current ? '' : 'false'}>
 	{@render children?.()}
 </main>

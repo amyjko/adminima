@@ -9,6 +9,8 @@ import {
 	mark,
 	insert,
 	insertMarkup,
+	replaceRange,
+	replaceRangeWithMarkup,
 	kindOf,
 	type Position
 } from './commands';
@@ -191,4 +193,33 @@ test('pasting nothing changes nothing', () => {
 	const before = parse('unchanged');
 	const tree = insertMarkup(before, { block: 0, line: 0, offset: 4 }, 4, parse(''));
 	expect(tree.markup).toBe(before);
+});
+
+test('replacing a range across two lines of a list removes all of it', () => {
+	const result = after('- first line\n- second line', { block: 0, line: 0, offset: 6 }, (m, p) =>
+		replaceRange(m, p, { block: 0, line: 1, offset: 7 }, [new Characters('', 'X')])
+	);
+	expect(result.source).toBe('- first Xline');
+	expect(result.position).toEqual({ block: 0, line: 0, offset: 7 });
+});
+
+test('replacing a range across two paragraphs removes all of it', () => {
+	const result = after('first line\n\nsecond line', { block: 0, line: 0, offset: 6 }, (m, p) =>
+		replaceRange(m, p, { block: 1, line: 0, offset: 7 }, [new Characters('', 'X')])
+	);
+	expect(result.source).toBe('first Xline');
+});
+
+test('pasting several blocks over a range across paragraphs removes all of it', () => {
+	const result = after('first line\n\nsecond line', { block: 0, line: 0, offset: 6 }, (m, p) =>
+		replaceRangeWithMarkup(m, p, { block: 1, line: 0, offset: 7 }, parse('# A\n\nB'))
+	);
+	expect(result.source).toBe('first \n\n# A\n\nB\n\nline');
+});
+
+test('replacing a range within one line is an ordinary insert', () => {
+	const result = after('hello world', { block: 0, line: 0, offset: 0 }, (m, p) =>
+		replaceRange(m, p, { block: 0, line: 0, offset: 5 }, [new Characters('', 'goodbye')])
+	);
+	expect(result.source).toBe('goodbye world');
 });
