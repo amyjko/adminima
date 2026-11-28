@@ -20,7 +20,9 @@ Dates should be in`YYYY-MM-DD` format and versions are in [semantic versioning](
 - Dragging text within the editor no longer deletes it.
 - Deleting a role also removes it from changes that mention it.
 - Notices are easier to read, with dark text on their orange background.
-- Screen readers can find the site header, and the login buttons are named by the words they show.
+- Screen readers can find the site header.
+- Buttons are named by the words they show, so voice control can press them by what's on screen.
+- The confirm and cancel buttons that appear before deleting something now say what they do.
 
 ## v0.10.9 2026-11-14
 
