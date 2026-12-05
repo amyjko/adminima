@@ -3,6 +3,12 @@
 We'll document all notable changes in this file, including bug fixes, enhancements, and dependency updates.
 Dates should be in`YYYY-MM-DD` format and versions are in [semantic versioning](http://semver.org/) format.
 
+## v0.10.11 2026-12-05
+
+### Changed
+
+- Updated dependencies.
+
 ## v0.10.10 2026-11-28
 
 ### Fixed
