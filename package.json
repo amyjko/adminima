@@ -17,7 +17,7 @@
 		"snapshot": "node restore/snapshot.js",
 		"audit:markup": "vitest run restore/markup-audit.test.ts",
 		"restore": "node restore/restore.js",
-		"start": "cp .env.local .env; supabase start -x storage-api,imgproxy,logflare,vector,edge-runtime",
+		"start": "cp .env.local .env && supabase start -x storage-api,imgproxy,logflare,vector,edge-runtime",
 		"stop": "cp .env.prod .env; supabase stop",
 		"reset": "supabase db reset; npm run types",
 		"diff": "supabase db diff --use-migra -f rename_me",

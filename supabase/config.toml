@@ -102,6 +102,17 @@ enable_confirmations = false
 # Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
 max_frequency = "1s"
 
+# Sign-in emails carry the six-digit code the login page asks for. Production's template is set in
+# the Supabase dashboard; this one is for the local stack, whose default sends only a link.
+[auth.email.template.magic_link]
+subject = "Your Adminima login code"
+content_path = "./supabase/templates/magic_link.html"
+
+# A first sign-in, such as an invited person's, sends the signup confirmation instead.
+[auth.email.template.confirmation]
+subject = "Your Adminima login code"
+content_path = "./supabase/templates/magic_link.html"
+
 # Uncomment to customize email template
 # [auth.email.template.invite]
 # subject = "You have been invited"
