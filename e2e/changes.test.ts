@@ -237,6 +237,33 @@ describe('change field updates', () => {
 		expect(refused.error?.message).toEqual(expect.any(String));
 		expect((await reread(hidden)).status).not.toBe('done');
 	});
+
+	// Only an admin, the author, or the lead may change a status. For anyone else the update
+	// matches no rows, which Postgres doesn't treat as an error, so this pins down that the
+	// refusal is reported and no "Updated status" comment is left behind claiming it happened.
+	it('updateChangeStatus refuses a member who is neither author nor lead', async () => {
+		const other = await makeChange(org.admin, 'Not yours to triage');
+		const result = await org.member.db.updateChangeStatus(other, 'active', org.member.id);
+		expect(result.error?.message).toEqual(expect.any(String));
+
+		const after = await reread(other);
+		expect(after.status).toBe('triage');
+		expect(after.comments.length).toBe(other.comments.length);
+	});
+
+	it('updateChangeStatus lets the lead change the status', async () => {
+		const led = await makeChange(org.admin, 'Yours to triage');
+		expectOk(await org.admin.db.updateChangeLead(led, org.member.profileid), 'set lead');
+		const current = await reread(led);
+
+		expectOk(
+			await org.member.db.updateChangeStatus(current, 'active', org.member.id),
+			'lead updateChangeStatus'
+		);
+		const after = await reread(led);
+		expect(after.status).toBe('active');
+		expect(after.comments.length).toBe(current.comments.length + 1);
+	});
 });
 
 describe('change queries', () => {

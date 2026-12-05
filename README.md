@@ -20,6 +20,7 @@ To run locally,
 - [ ] Clone this repository
 - [ ] `npm install` inside the repository directory
 - [ ] Install [Docker](https://docs.docker.com/desktop/install/mac-install/) for local development, and start it
-- [ ] Run `npm run dev` to start the local vite dev server
-- [ ] Run `npm run start` to start local Supabase emulator docker image
-- [ ] Visit local host to interact with the application
+- [ ] `cp .env.example .env.local` for the local Supabase settings
+- [ ] Run `npm run start` to start the local Supabase docker images. It copies `.env.local` to `.env`, so the app talks to the local database; `npm run stop` copies `.env.prod` back.
+- [ ] Run `npm run dev` to start the local vite dev server. Start it after `npm run start`, so it reads the local settings.
+- [ ] Visit local host and sign in as one of the seeded accounts listed at the top of `supabase/seed.sql` (for example `test@test.com`, an admin, or `dev@test.com`, a plain member). Login codes arrive in Mailpit at http://127.0.0.1:54324.

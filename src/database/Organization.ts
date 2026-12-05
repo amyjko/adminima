@@ -1,6 +1,6 @@
 import {
 	type SupabaseClient,
-	type PostgrestError,
+	PostgrestError,
 	type RealtimeChannel,
 	type RealtimePostgresChangesPayload
 } from '@supabase/supabase-js';
@@ -1399,11 +1399,23 @@ class Organization {
 		who: PersonID
 	): Promise<MutationResult> {
 		if (change.status === status) return ok();
-		const { error } = await this.supabase
+		const { data, error } = await this.supabase
 			.from('suggestions')
 			.update({ status })
-			.eq('id', change.id);
+			.eq('id', change.id)
+			.select('id');
 		if (error) return ok(error);
+		// An update that row level security filters out matches no rows rather than failing, so
+		// check that it landed before recording a status change that didn't happen.
+		if (data.length === 0)
+			return ok(
+				new PostgrestError({
+					message: "You can't change this change's status.",
+					details: 'Only admins, its author, and its lead can.',
+					hint: '',
+					code: '42501'
+				})
+			);
 
 		const comment = await this.addComment(
 			change.orgid,

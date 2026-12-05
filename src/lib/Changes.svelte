@@ -48,8 +48,17 @@
 	const Levels = { triage: 0, active: 1, blocked: 2, done: 4, backlog: 3, declined: 5 };
 
 	let visible = $derived(context().visible);
-	// Only members can change a change's status; everyone else sees it read-only.
-	let canEditStatus = $derived($user !== null && context().member);
+	// The same rule as the change page and the database: admins, the author, and the lead can change
+	// a change's status. Everyone else sees it read-only.
+	let userProfile = $derived(
+		$user ? profiles.find((profile) => profile.personid === $user.id) : undefined
+	);
+	function canEditStatus(change: ChangeRow) {
+		return (
+			$user !== null &&
+			(context().admin || change.who === $user.id || change.lead === userProfile?.id)
+		);
+	}
 
 	let filterText = $state(getInitialTextFilter());
 	let filterStatus = $state<undefined | StatusType>(getInitialStatusFilter());
@@ -213,7 +222,7 @@
 				{@const comment = latestComments.find((c) => c.id === change.comments.at(-1))}
 				<tr>
 					<td>
-						{#if canEditStatus}
+						{#if canEditStatus(change)}
 							<StatusChooser
 								tip="Change the status of this change"
 								value={change.status}
