@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import Organization, {
+	type ChangeRow,
 	type HowRow,
 	type OrganizationRow,
 	type ProcessRow,
@@ -104,5 +105,35 @@ describe('updateOrgName', () => {
 		const db = new Organization(stub({ error: null }, { error: { message: 'comment refused' } }));
 		const result = await db.updateOrgName({ id: ORG, name: 'Old' } as OrganizationRow, 'New', 'me');
 		expect(result.error?.message).toBe('comment refused');
+	});
+});
+
+describe('updateChangeStatus', () => {
+	const change = { id: 'c', orgid: ORG, status: 'triage' } as unknown as ChangeRow;
+
+	/** An Organization whose status update returns `rows`, and whether it tried to comment. */
+	function updating(rows: unknown[]) {
+		const client = stub({ data: rows, error: null });
+		const commented = { count: 0 };
+		(client as unknown as { rpc: () => unknown }).rpc = async () => {
+			commented.count++;
+			return { data: null, error: null };
+		};
+		return { db: new Organization(client), commented };
+	}
+
+	it('records the change when the update lands', async () => {
+		const { db, commented } = updating([{ id: 'c' }]);
+		expect((await db.updateChangeStatus(change, 'active', 'me')).error).toBeNull();
+		expect(commented.count).toBe(1);
+	});
+
+	// Row level security filters an update the caller may not make, so it matches no rows
+	// rather than failing. That has to be reported, and not recorded as if it happened.
+	it('refuses, without commenting, when the update matches no rows', async () => {
+		const { db, commented } = updating([]);
+		const result = await db.updateChangeStatus(change, 'active', 'me');
+		expect(result.error?.message).toEqual(expect.any(String));
+		expect(commented.count).toBe(0);
 	});
 });
