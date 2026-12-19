@@ -26,8 +26,8 @@
 
 <script lang="ts">
 	import { getDB } from '#routes/+layout.svelte';
-	import { getContext, onMount, setContext } from 'svelte';
-	import { refreshAll } from '$app/navigation';
+	import { getContext, onMount, setContext, untrack } from 'svelte';
+	import { refresh } from '#routes/errors.svelte.ts';
 	import { type OrganizationRow, type RealtimeStatus } from '#database/Organization.ts';
 	import { navigating } from '$app/state';
 	import Loading from '#lib/Loading.svelte';
@@ -57,13 +57,29 @@
 	// svelte-ignore state_referenced_locally
 	setContext(OrgSymbol, () => context);
 
-	// When realtime reports revised data, and we aren't navigating, reload all data and render accordingly.
+	/** Whether an update arrived during a navigation, and so still needs a reload. */
+	let missed = $state(false);
+
+	// When realtime reports revised data, reload all data and render accordingly. Reloading during a
+	// navigation would interfere with it, so wait until it's over.
 	function updateOrg() {
-		if (navigating.to === null) {
-			loading = true;
-			refreshAll().then(() => (loading = false));
+		if (navigating.to !== null) {
+			missed = true;
+			return;
 		}
+		loading = true;
+		refresh().finally(() => (loading = false));
 	}
+
+	// Catch up once the navigation ends. Moving within an organization doesn't reload this layout's
+	// data, so skipping the update would leave it stale. This is an effect rather than
+	// afterNavigate, which doesn't run when a navigation is cancelled.
+	$effect(() => {
+		if (missed && navigating.to === null) {
+			missed = false;
+			untrack(updateOrg);
+		}
+	});
 
 	onMount(() => {
 		// When this layout mounts, listen to realtime changes on the organization payload.

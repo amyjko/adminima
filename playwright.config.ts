@@ -35,6 +35,11 @@ const config: PlaywrightTestConfig = {
 			use: { baseURL: 'http://localhost:4173' }
 		},
 		{
+			name: 'realtime',
+			testMatch: 'realtime.test.ts',
+			use: { baseURL: 'http://localhost:4173' }
+		},
+		{
 			name: 'editor',
 			testMatch: 'editor.test.ts',
 			use: { baseURL: 'http://localhost:5173' }
