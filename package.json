@@ -1,6 +1,6 @@
 {
 	"name": "adminima",
-	"version": "0.10.13",
+	"version": "0.10.14",
 	"private": true,
 	"scripts": {
 		"dev": "vite dev",
@@ -52,7 +52,7 @@
 		"@supabase/ssr": "^0",
 		"@sveltejs/adapter-vercel": "^7",
 		"date-fns": "^4",
-		"fast-csv": "^5",
+		"fast-csv": "^6",
 		"uuid": "^14",
 		"write-excel-file": "^4"
 	},
