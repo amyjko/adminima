@@ -172,7 +172,11 @@ export async function readRow<T extends keyof Database['public']['Tables']>(
 	table: T,
 	id: string
 ): Promise<Database['public']['Tables'][T]['Row'] | null> {
-	const { data } = await admin.from(table).select('*').eq('id', id).maybeSingle();
+	const { data } = await admin
+		.from(table)
+		.select('*')
+		.eq('id' as never, id as never)
+		.maybeSingle();
 	return data as Database['public']['Tables'][T]['Row'] | null;
 }
 
@@ -190,7 +194,7 @@ export async function insertRow<T extends keyof Database['public']['Tables']>(
 		.select('id')
 		.single();
 	if (error) throw new Error(`insert into ${table} failed: ${error.message}`);
-	return (data as { id: string }).id;
+	return (data as unknown as { id: string }).id;
 }
 
 /** Remove everything created during the run. Orgs cascade to their child rows. */
