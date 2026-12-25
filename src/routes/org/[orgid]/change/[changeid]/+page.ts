@@ -1,8 +1,9 @@
 import Organization from '#database/Organization.ts';
 import { noAccess } from '#types/Locales.ts';
 import { error } from '@sveltejs/kit';
+import type { PageLoadEvent } from './$types';
 
-export async function load({ parent, params }) {
+export async function load({ parent, params }: PageLoadEvent) {
 	const { supabase, org } = await parent();
 
 	const [{ data: change }, { data: roles }, { data: profiles }, { data: processes }] =

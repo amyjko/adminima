@@ -2,8 +2,9 @@ import type Database from '#database/Database.ts';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { error } from '@sveltejs/kit';
 import { validate as isValidUUID } from 'uuid';
+import type { LayoutServerLoadEvent } from './$types';
 
-export async function load({ params, locals }) {
+export async function load({ params, locals }: LayoutServerLoadEvent) {
 	const { supabase } = locals as { supabase: SupabaseClient<Database> };
 	const { data: userRecord } = await supabase.auth.getUser();
 	const user = userRecord ? userRecord.user : null;
