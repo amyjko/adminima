@@ -97,7 +97,7 @@
 	}
 </script>
 
-<div class="markup" class:editable={edit !== undefined} class:small>
+<div class={['markup', { editable: edit !== undefined, small }]}>
 	<!--
 		Both states live in one column, because the row they sit in shares its width between its
 		children. While the editor was on its way out and the rendered version was already there,

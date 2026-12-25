@@ -7,7 +7,7 @@
 	let { inline = false, children }: Props = $props();
 </script>
 
-<div class:inline><em>{@render children?.()}</em></div>
+<div class={{ inline }}><em>{@render children?.()}</em></div>
 
 <style>
 	div {

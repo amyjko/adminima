@@ -27,7 +27,7 @@
 	let message = $derived(invalid ? invalid(text) : undefined);
 </script>
 
-<div class="field" class:fill>
+<div class={['field', { fill }]}>
 	<Labeled label={label ?? ''} {message}>
 		<input
 			type="text"

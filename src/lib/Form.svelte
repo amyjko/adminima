@@ -34,9 +34,7 @@
 			action();
 		} else showInactive = true;
 	}}
-	class="form"
-	class:borders
-	class:inline
+	class={['form', { borders, inline }]}
 >
 	{@render children?.()}
 	{#if showInactive && inactiveMessage}

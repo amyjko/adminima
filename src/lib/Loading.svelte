@@ -9,7 +9,7 @@
 	let { inline = true }: Props = $props();
 </script>
 
-<div class:inline><span class="dots">{Logo}</span></div>
+<div class={{ inline }}><span class="dots">{Logo}</span></div>
 
 <style>
 	div {

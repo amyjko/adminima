@@ -331,7 +331,7 @@
 
 		<div>
 			{#if editable}
-				{@const sortedRoles = roles.toSorted((a, b) => a.title.localeCompare(b.title))}
+				{const sortedRoles = $derived(roles.toSorted((a, b) => a.title.localeCompare(b.title)))}
 				<Options
 					id="choose-accountable"
 					tip="Choose a role to be accountable for the processes outcomes."

@@ -37,13 +37,8 @@
 </script>
 
 <a
-	class={kind}
-	class:inactive
-	class:bland
-	class:wrap
+	class={[kind, { inactive, bland, wrap, kinded: kind !== null, external }]}
 	{title}
-	class:kinded={kind !== null}
-	class:external
 	href={inactive ? null : to}
 	target={external ? '_blank' : ''}
 >

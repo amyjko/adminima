@@ -80,7 +80,7 @@
 			{Delete}
 		</button><button
 			type={submit ? 'submit' : 'button'}
-			class:warning
+			class={{ warning }}
 			aria-label={confirmation}
 			title={confirmation}
 			{onkeydown}
@@ -92,9 +92,7 @@
 {:else}
 	<button
 		{@attach watchContent}
-		class:warning
-		class:end
-		class:chromeless
+		class={{ warning, end, chromeless }}
 		type={submit ? 'submit' : 'button'}
 		aria-disabled={!active}
 		aria-pressed={pressed === undefined ? null : pressed}

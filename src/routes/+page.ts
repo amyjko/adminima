@@ -1,5 +1,6 @@
-/** @type {import('./$types').PageLoad} */
-export async function load({ parent }) {
+import type { PageLoadEvent } from './$types';
+
+export async function load({ parent }: PageLoadEvent) {
 	const { supabase } = await parent();
 
 	const { data, error } = await supabase

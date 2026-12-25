@@ -7,7 +7,7 @@
 	let { warning = false, children }: Props = $props();
 </script>
 
-<h3 class:warning>{@render children?.()}</h3>
+<h3 class={{ warning }}>{@render children?.()}</h3>
 
 <style>
 	h3 {

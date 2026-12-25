@@ -7,7 +7,7 @@
 	let { spaced = true, children }: Props = $props();
 </script>
 
-<div class="flow" class:spaced>{@render children?.()}</div>
+<div class={['flow', { spaced }]}>{@render children?.()}</div>
 
 <style>
 	.flow {
