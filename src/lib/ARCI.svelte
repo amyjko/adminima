@@ -57,7 +57,7 @@
 </script>
 
 {#if canSeeRoles}
-	<div class="arci" class:verbose>
+	<div class={['arci', { verbose }]}>
 		<div class="slot">
 			<div class="control">
 				{#if !verbose}

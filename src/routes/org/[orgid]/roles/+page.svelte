@@ -144,19 +144,21 @@
 {#if roles.length === 0 && teams.length === 0}
 	<Notice>There are no roles or teams yet.</Notice>
 {:else}
-	{@const teamless = filteredRoles(
-		null,
-		roles.filter((role) => role.team === null)
+	{const teamless = $derived(
+		filteredRoles(
+			null,
+			roles.filter((role) => role.team === null)
+		)
 	)}
 	<ul>
 		{#each teams.sort((a, b) => Organization.getTeamRoles(roles, b.id).length - Organization.getTeamRoles(roles, a.id).length) as team}
-			{@const teamRoles = filteredRoles(team, Organization.getTeamRoles(roles, team.id))}
+			{const teamRoles = $derived(filteredRoles(team, Organization.getTeamRoles(roles, team.id)))}
 			{#if teamRoles.length > 0 || filter.length === 0}
 				<ul>
 					<li><Header><TeamLink {team} /></Header></li>
 					<ul class="roles">
 						{#each teamRoles.sort((a, b) => a.title.localeCompare(b.title)) as role}
-							{@const profiles = filteredProfiles(role)}
+							{const profiles = $derived(filteredProfiles(role))}
 							{#if profiles.length > 0 || filter.length === 0}
 								<li><RoleLink {role} /></li>
 								{#if profiles.length > 0}
@@ -182,7 +184,7 @@
 		<ul>
 			<li><Header>No team</Header></li>
 			{#each teamless as role}
-				{@const profiles = filteredProfiles(role)}
+				{const profiles = $derived(filteredProfiles(role))}
 				<li><RoleLink {role} /></li>
 				{#if profiles.length > 0}
 					<ul class="people">

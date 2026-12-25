@@ -230,23 +230,25 @@
 		<Field active={true} label="title" bind:text={title} />
 
 		<!-- Compute all of the processes for which there are two or more processes with two overlapping words -->
-		{@const duplicates = getProcessDuplicates([
-			...processes,
-			{
-				id: 'new',
-				title,
-				orgid: '0',
-				accountable: null,
-				comments: [],
-				short: [],
-				concern: '',
-				state: 'draft',
-				howid: null,
-				icon: '',
-				when: '',
-				repeat: []
-			}
-		]).filter((dupes) => Array.from(dupes.processes).some((p) => p.id === 'new'))}
+		{const duplicates = $derived(
+			getProcessDuplicates([
+				...processes,
+				{
+					id: 'new',
+					title,
+					orgid: '0',
+					accountable: null,
+					comments: [],
+					short: [],
+					concern: '',
+					state: 'draft',
+					howid: null,
+					icon: '',
+					when: '',
+					repeat: []
+				}
+			]).filter((dupes) => Array.from(dupes.processes).some((p) => p.id === 'new'))
+		)}
 		{#if duplicates.length > 0}
 			<Tip>These processes have similar titles. Sure it's not a duplicate?</Tip>
 			{#each duplicates as duplicate}
@@ -307,11 +309,11 @@
 	<Tip>Processes by concern, with status, visibility, and ARCI.</Tip>
 	{#each concerns as concern}
 		<!-- Find the matching for this concern and the filter -->
-		{@const processes = sortProcessesByNextDate(
-			filteredProcesses.filter((p) => p.concern === concern)
+		{const processes = $derived(
+			sortProcessesByNextDate(filteredProcesses.filter((p) => p.concern === concern))
 		)}
 
-		{@const roles = getRolesByAccountability(processes)}
+		{const roles = $derived(getRolesByAccountability(processes))}
 
 		{#if processes.length > 0}
 			<div class="concern full">
@@ -325,7 +327,7 @@
 								<th style:width="6em">repeats</th>
 								<th style:width="20em">process</th>
 								{#each roles as role}
-									<th class="role" class:me={personRoles.includes(role.id)}>
+									<th class={['role', { me: personRoles.includes(role.id) }]}>
 										<RoleLink {role} />
 									</th>
 								{:else}
@@ -335,9 +337,10 @@
 						</thead>
 						<tbody>
 							{#each processes as process}
-								{@const how =
-									process.howid !== null ? Organization.getHow(hows, process.howid) : undefined}
-								{@const processHows = Organization.getProcessHows(hows, process.id)}
+								{const how = $derived(
+									process.howid !== null ? Organization.getHow(hows, process.howid) : undefined
+								)}
+								{const processHows = $derived(Organization.getProcessHows(hows, process.id))}
 								<tr>
 									<td><Status status={process.state} /></td>
 									<td width="4em">
@@ -349,7 +352,7 @@
 									<td><ProcessDate {process} /></td>
 									<td><ProcessLink wrap {process} /></td>
 									{#each roles as role}
-										<td class="level" class:me={personRoles.includes(role.id)}>
+										<td class={['level', { me: personRoles.includes(role.id) }]}>
 											<Level
 												level={process?.accountable === role.id
 													? 'accountable'
@@ -374,7 +377,7 @@
 	<Tip>Processes by concern, with those accountable and responsible.</Tip>
 	<!-- The list view still groups by concerns -->
 	{#each concerns as concern}
-		{@const processes = filteredProcesses.filter((p) => p.concern === concern)}
+		{const processes = $derived(filteredProcesses.filter((p) => p.concern === concern))}
 		{#if processes.length > 0}
 			<div class="concern">
 				{@render ConcernHeader(concern)}
@@ -383,19 +386,18 @@
 						<div class="process">
 							<ProcessLink wrap {process}></ProcessLink>
 							{#if process.accountable}
-								{@const accountable = Organization.getRoleProfiles(
-									process.accountable,
-									assignments,
-									profiles
+								{const accountable = $derived(
+									Organization.getRoleProfiles(process.accountable, assignments, profiles)
 								)}
-								{@const responsible =
+								{const responsible = $derived(
 									process.howid !== null
 										? (Organization.getHow(hows, process.howid)
 												?.responsible.map((r) =>
 													Organization.getRoleProfiles(r, assignments, profiles)
 												)
 												.flat() ?? [])
-										: []}
+										: []
+								)}
 								<!-- Only show the arrow if there's someone for it to point at; roles and
 									 assignments are invisible to non-members of private organizations. -->
 								{#if accountable.length > 0 || responsible.length > 0}
@@ -427,16 +429,18 @@
 		{/if}
 	{/each}
 {:else if view === 'timeline'}
-	{@const timedProcesses = filteredProcesses
-		.filter((p) => p.repeat.length > 0)
-		.toSorted((p1, p2) => {
-			const d1 = getNextProcessDate(p1);
-			const d2 = getNextProcessDate(p2);
-			if (d1 === undefined && d2 === undefined) return 0;
-			if (d1 === undefined) return 1;
-			if (d2 === undefined) return -1;
-			return d1.getTime() - d2.getTime();
-		})}
+	{const timedProcesses = $derived(
+		filteredProcesses
+			.filter((p) => p.repeat.length > 0)
+			.toSorted((p1, p2) => {
+				const d1 = getNextProcessDate(p1);
+				const d2 = getNextProcessDate(p2);
+				if (d1 === undefined && d2 === undefined) return 0;
+				if (d1 === undefined) return 1;
+				if (d2 === undefined) return -1;
+				return d1.getTime() - d2.getTime();
+			})
+	)}
 	<Tip>Timed processes, in order of when they are next due.</Tip>
 	<table>
 		<thead>
@@ -460,7 +464,7 @@
 	<Tip>Potentially duplicate processes with titles that overlap by two or more words.</Tip>
 
 	<!-- Compute all of the processes for which there are two or more processes with two overlapping words -->
-	{@const duplicates = getProcessDuplicates(filteredProcesses)}
+	{const duplicates = $derived(getProcessDuplicates(filteredProcesses))}
 	{#if duplicates.length === 0}<Oops>No duplicates found.</Oops>{:else}
 		<ul>
 			{#each duplicates as duplicate}

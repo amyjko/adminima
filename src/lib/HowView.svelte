@@ -193,8 +193,7 @@
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
 				<div
 					style:width="100%"
-					class:done={how.done === 'yes'}
-					class:pending={how.done === 'pending'}
+					class={{ done: how.done === 'yes', pending: how.done === 'pending' }}
 					onkeydown={(e) => {
 						// if (e.key === 'Enter' && e.metaKey) {
 						// 	e.preventDefault();

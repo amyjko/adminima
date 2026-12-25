@@ -8,7 +8,9 @@
 	let { date, time = true, warning = false }: Props = $props();
 </script>
 
-<span class="time" class:warning>{time ? date.toLocaleString() : date.toLocaleDateString()}</span>
+<span class={['time', { warning }]}>
+	{time ? date.toLocaleString() : date.toLocaleDateString()}
+</span>
 
 <style>
 	.time {

@@ -123,8 +123,10 @@
 		{#each profiles.filter((prof) => lowerFilter === '' || prof.name
 					.toLowerCase()
 					.includes(lowerFilter) || prof.email.toLowerCase().includes(lowerFilter)) as profile}
-			{@const roles = Organization.getProfileRoles(profile.id, assignments, allRoles).sort((a, b) =>
-				a.title.localeCompare(b.title)
+			{const roles = $derived(
+				Organization.getProfileRoles(profile.id, assignments, allRoles).sort((a, b) =>
+					a.title.localeCompare(b.title)
+				)
 			)}
 			<tr>
 				<td>
@@ -132,9 +134,11 @@
 				</td>
 				<td class="roles">
 					{#if isAdmin}
-						{@const remainingRoles = allRoles
-							.filter((r) => !roles.some((currentRole) => currentRole.id === r.id))
-							.sort((a, b) => a.title.localeCompare(b.title))}
+						{const remainingRoles = $derived(
+							allRoles
+								.filter((r) => !roles.some((currentRole) => currentRole.id === r.id))
+								.sort((a, b) => a.title.localeCompare(b.title))
+						)}
 						{#if allRoles.length === 0}
 							<em>&mdash;</em>
 						{:else if remainingRoles.length > 0}
@@ -206,7 +210,9 @@
 				</td>
 				<td class="supervisor">
 					{#if isAdmin}
-						{@const eligibleSupervisors = profiles.filter((prof) => prof.id !== profile.id)}
+						{const eligibleSupervisors = $derived(
+							profiles.filter((prof) => prof.id !== profile.id)
+						)}
 						<Options
 							id="profile-{profile.id}-supervisor-chooser"
 							tip="Choose a supervisor for this person."

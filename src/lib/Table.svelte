@@ -8,7 +8,7 @@
 	let { full = true, fixed = true, children }: Props = $props();
 </script>
 
-<div class="table" class:full class:fixed>
+<div class={['table', { full, fixed }]}>
 	<table>{@render children?.()}</table>
 </div>
 

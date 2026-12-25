@@ -219,7 +219,7 @@
 				.sort( (a, b) => (a.review === null ? (b.review === null ? 0 : -1) : b.review === null ? 1 : timestampToDate(a.review).getTime() - timestampToDate(b.review).getTime()) )
 				.sort((a, b) => Levels[a.status] - Levels[b.status]) as change}
 				<!-- Get the most recent comment -->
-				{@const comment = latestComments.find((c) => c.id === change.comments.at(-1))}
+				{const comment = $derived(latestComments.find((c) => c.id === change.comments.at(-1)))}
 				<tr>
 					<td>
 						{#if canEditStatus(change)}

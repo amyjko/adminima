@@ -177,7 +177,7 @@
 			</Button>
 		{/if}
 	</div>
-	<datalist id="{id}-list" class:expanded bind:this={list}>
+	<datalist id="{id}-list" class={{ expanded }} bind:this={list}>
 		{#each searchable ? options.filter((o) => (o === undefined && empty) || (o !== undefined ? searchable.include(o, query) : false)) : options as option}
 			<div
 				class="option"
